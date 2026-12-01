@@ -103,15 +103,23 @@ services:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/cityflow/dags
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-cityflow}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/airflow
+      # gcloud writes tokens and logs to its config dir. The host config is mounted read-only,
+      # so the command copies it to this writable dir first.
+      CLOUDSDK_CONFIG: /home/airflow/.config/gcloud-rw
     command:
       - bash
       - -c
       - |
+        mkdir -p "$${CLOUDSDK_CONFIG}" && cp -rT /home/airflow/.config/gcloud "$${CLOUDSDK_CONFIG}"
         airflow db migrate
         airflow users create --username admin --password "$${AIRFLOW_ADMIN_PASSWORD}" --firstname Admin \
           --lastname User --role Admin --email admin@example.com || true
         exec airflow standalone
-    volumes: *cityflow-volumes
+    volumes:
+      - .:/opt/cityflow
+      - ./data:/opt/cityflow/data
+      # Host gcloud login for the Dataproc scripts (IAP SSH). Run `gcloud auth login` on the host.
+      - ${HOME}/.config/gcloud:/home/airflow/.config/gcloud:ro
     ports:
       - "127.0.0.1:8081:8080"
     healthcheck:
