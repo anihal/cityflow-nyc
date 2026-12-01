@@ -1,7 +1,5 @@
 # CityFlow NYC Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Build the CityFlow batch + streaming pipeline, the three analyses (forecast, anomalies, congestion pricing), and the Streamlit dashboard described in the proposal.
 
 **Architecture:** Heavy PySpark batch jobs run on the NYU Dataproc cluster (project `hpc-dataproc-19b8`, zone `us-central1-f`) and write raw / clean / agg Parquet layers to HDFS or GCS. Kafka, PostgreSQL, Airflow, Streamlit and the streaming job run in local Docker; small aggregates are copied down to PostgreSQL. Airflow schedules downloads and Dataproc job submissions. A replay producer pushes historical trips into Kafka; Spark Structured Streaming computes 15-minute zone demand and anomaly flags. Both paths write to PostgreSQL, which feeds Streamlit. Everything runs in Docker Compose.

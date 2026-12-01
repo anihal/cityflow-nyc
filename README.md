@@ -50,7 +50,7 @@ cp .env.example .env
 pytest
 ```
 
-Spark tests (`pytest -m spark`) need Java 17 or 21.
+Spark tests need Java 17: `brew install openjdk@17`, then `make test-spark`. Dataproc commands: `make stage`, `make submit`, `make lake-ls` (see [docs/dataproc.md](docs/dataproc.md)).
 
 ## Run the stack
 
