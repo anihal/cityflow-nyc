@@ -1,0 +1,62 @@
+# CityFlow NYC
+
+Real-time urban mobility analytics and demand prediction for New York City.
+
+CityFlow combines NYC TLC trip records, MTA subway ridership, NOAA weather and 311 data in one
+pipeline. It processes them with Spark and Kafka, then uses the result to:
+
+- show demand by zone, hour, day and season
+- measure the effect of Manhattan congestion pricing (difference-in-differences)
+- forecast zone demand 1 to 3 hours ahead (Spark MLlib, compared to a last-week baseline)
+- flag anomalies on a replayed trip stream
+
+See the [proposal](docs/proposal/BigData_CityFlow_Proposal.pdf) and the
+[project plan](docs/plans/2026-12-01-cityflow-roadmap.md).
+
+## Architecture
+
+| Path | Flow |
+|------|------|
+| Batch | Airflow → download → PySpark → Parquet (raw / clean / agg) → PostgreSQL |
+| Streaming | Trip replay + MTA feed → Kafka → Spark Structured Streaming (15-min windows) → PostgreSQL |
+| Serving | PostgreSQL → Streamlit dashboard |
+
+All services run in Docker (`docker compose up`).
+
+## Repository layout
+
+```
+src/cityflow/
+  config.py      shared settings, topic names, data lake paths
+  ingest/        downloaders for TLC, zones, MTA ridership, weather
+  batch/         PySpark cleaning, joins, aggregates
+  streaming/     Kafka replay producer, Structured Streaming jobs
+  ml/            demand forecast, anomaly baselines
+  analysis/      congestion pricing study
+  db/            PostgreSQL schema and writers
+dags/            Airflow DAGs
+dashboard/       Streamlit app
+docker/          Dockerfiles and service config
+tests/
+data/            local data lake (git-ignored)
+```
+
+## Local setup
+
+```bash
+uv venv --python 3.12
+uv pip install -e '.[dev]'
+cp .env.example .env
+pytest
+```
+
+Spark tests (`pytest -m spark`) need Java 17 or 21.
+
+## Team
+
+| Member | Area |
+|--------|------|
+| Likhith Goruputi | Kafka producers, streaming input, Airflow DAGs |
+| Praneeth Kadem | PySpark cleaning and joins, Parquet layers, Spark SQL |
+| Bhavana Peruri | Forecasting, anomaly detection, congestion pricing study |
+| Nihal Ajayakumar | PostgreSQL, Streamlit dashboard, report and slides |

@@ -1,0 +1,29 @@
+# data lake (never commit downloaded data)
+data/
+!data/.gitkeep
+*.parquet
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+
+# env and secrets
+.env
+
+# spark / airflow runtime
+spark-warehouse/
+metastore_db/
+derby.log
+checkpoints/
+airflow/logs/
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

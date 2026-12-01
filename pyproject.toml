@@ -1,0 +1,40 @@
+[project]
+name = "cityflow"
+version = "0.1.0"
+description = "Real-time urban mobility analytics and demand prediction for NYC"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pyspark==4.0.1",
+    "pyarrow>=17",
+    "pandas>=2.2",
+    "requests>=2.32",
+    "psycopg[binary]>=3.2",
+    "kafka-python-ng>=2.2",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dashboard = ["streamlit>=1.40", "plotly>=5.24", "geopandas>=1.0"]
+dev = ["pytest>=8.3", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cityflow"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "spark: needs a local Spark session (Java 17 or 21)",
+    "integration: needs the Docker stack running",
+    "network: downloads from the internet",
+]
+addopts = "-m 'not integration and not network'"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
