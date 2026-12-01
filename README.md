@@ -52,6 +52,26 @@ pytest
 
 Spark tests (`pytest -m spark`) need Java 17 or 21.
 
+## Run the stack
+
+```bash
+make up      # build and start all services
+make ps      # service status
+make logs    # follow logs
+make down    # stop
+```
+
+| Service | Address | Notes |
+|---------|---------|-------|
+| Kafka | `localhost:9092` (in Docker: `kafka:29092`) | `kafka-init` creates the topics, 6 partitions each |
+| PostgreSQL | `localhost:5432` | databases `cityflow` and `airflow`, user/password `cityflow` |
+| Spark | `docker compose exec spark spark-submit ...` | one `local[*]` container with the Kafka connector; UI on `localhost:4040` |
+| Airflow | http://localhost:8081 | login `admin` / `admin` |
+| Dashboard | http://localhost:8501 | Streamlit |
+
+The repo mounts at `/opt/cityflow` in every CityFlow container. Heavy batch jobs run on
+Dataproc, not in this stack.
+
 ## Team
 
 | Member | Area |
