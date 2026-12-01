@@ -4,15 +4,17 @@
 
 **Goal:** Build the CityFlow batch + streaming pipeline, the three analyses (forecast, anomalies, congestion pricing), and the Streamlit dashboard described in the proposal.
 
-**Architecture:** Airflow schedules downloads and PySpark jobs that write raw / clean / agg Parquet layers. A replay producer pushes historical trips into Kafka; Spark Structured Streaming computes 15-minute zone demand and anomaly flags. Both paths write to PostgreSQL, which feeds Streamlit. Everything runs in Docker Compose.
+**Architecture:** Heavy PySpark batch jobs run on the NYU Dataproc cluster (project `hpc-dataproc-19b8`, zone `us-central1-f`) and write raw / clean / agg Parquet layers to HDFS or GCS. Kafka, PostgreSQL, Airflow, Streamlit and the streaming job run in local Docker; small aggregates are copied down to PostgreSQL. Airflow schedules downloads and Dataproc job submissions. A replay producer pushes historical trips into Kafka; Spark Structured Streaming computes 15-minute zone demand and anomaly flags. Both paths write to PostgreSQL, which feeds Streamlit. Everything runs in Docker Compose.
 
-**Tech Stack:** Python 3.12, PySpark 4.0.1 (MLlib, Structured Streaming), Apache Kafka (KRaft), PostgreSQL 16, Apache Airflow 2.10, Streamlit, Docker Compose, pytest, uv.
+**Tech Stack:** Python 3.11+ (3.12 locally), PySpark 3.5 API (Dataproc), Google Cloud Dataproc + HDFS/GCS (MLlib, Structured Streaming), Apache Kafka (KRaft), PostgreSQL 16, Apache Airflow 2.10, Streamlit, Docker Compose, pytest, uv.
 
 **Spec:** `docs/proposal/BigData_CityFlow_Proposal.pdf`
 
 ## Global Constraints
 
-- Python `>=3.12,<3.13`. Spark tests need Java 17 or 21.
+- Python `>=3.11,<3.13`. Code that runs on Dataproc must run on Python 3.11 and Spark 3.5 (no Spark 4-only APIs). Local Spark tests need Java 17.
+- Spark jobs take every lake path from `get_settings().lake(...)` (`CITYFLOW_LAKE_URI`: local path, `hdfs:///...` or `gs://...`). Never `os.path` or `pathlib` on lake paths inside Spark jobs.
+- Each Spark job has a `main(argv: list[str] | None = None)` entry point so `spark-submit` and `gcloud dataproc jobs submit pyspark` both run it.
 - Import shared values from `cityflow.config` (`get_settings()`, `TRIPS_TOPIC`, `MTA_RT_TOPIC`, `TLC_SERVICES`, `CONGESTION_PRICING_START`). Do not hard-code them.
 - Demo data range: 2024-01 to 2025-06 (proposal: "roughly 2024 to 2025"). Code takes the range as arguments.
 - Zones: 263 TLC taxi zones, `LocationID` 1–263. IDs 264/265 ("Unknown"/"Outside NYC") are dropped in the clean layer.
@@ -37,7 +39,7 @@
 | Sprint | Proposal week | Theme | Exit criteria |
 |--------|---------------|-------|---------------|
 | 0 | — | Repo bootstrap | Package installs, `pytest` passes, pushed to GitHub. **Done.** |
-| 1 | Week 1 | Foundation: Docker stack, ingestion, DB schema, Kafka replay, Spark cleaning | `docker compose up` starts all services; one month of each source downloads; clean Parquet for one month; replay sends events to Kafka |
+| 1 | Week 1 | Foundation: Docker stack, ingestion, DB schema, Kafka replay, Spark cleaning, Dataproc runner | `docker compose up` starts all services; one month of each source downloads; clean Parquet for one month; replay sends events to Kafka |
 | 2 | Week 2 | Batch + streaming pipelines | Zone-hour aggregates joined with weather and subway; Airflow DAG runs end to end; streaming job writes 15-min demand to Postgres |
 | 3 | Week 3 | Analytics | GBT forecast vs baseline (MAE/MAPE); anomaly flags on stream; DiD congestion pricing results in Postgres |
 | 4 | Week 4 | Dashboard, report, slides | Streamlit pages for all outputs; pipeline stats; final report and slides |
@@ -49,7 +51,7 @@ Sprint 1 is detailed below. Sprints 2–4 list their tasks; each gets detailed s
 
 ## Sprint 1 — Foundation
 
-Tasks 1.1–1.5 are independent and run in parallel. Each one runs on its own branch.
+Tasks 1.1–1.5 are independent and run in parallel. Each one runs on its own branch. Task 1.6 starts after the user refreshes `gcloud auth login`.
 
 ### Shared contracts (all Sprint 1 tasks)
 
@@ -96,9 +98,9 @@ Tasks 1.1–1.5 are independent and run in parallel. Each one runs on its own br
 
 **Interfaces:**
 - Consumes: `.env.example` variables; `src/cityflow/db/schema.sql` (path only — Task 1.3 writes it).
-- Produces: services `kafka` (host port 9092, internal `kafka:29092`), `kafka-init` (creates `cityflow.trips.replay` and `cityflow.mta.realtime`, 6 partitions), `postgres` (5432), `spark-master` (7077, UI 8080), `spark-worker`, `airflow` (UI 8081, standalone mode, own metadata DB `airflow` in the same Postgres), `dashboard` (8501). Repo root mounts at `/opt/cityflow`; `./data` mounts at `/opt/cityflow/data`. Makefile targets: `up`, `down`, `logs`, `test`, `ps`.
+- Produces: services `kafka` (host port 9092, internal `kafka:29092`), `kafka-init` (creates `cityflow.trips.replay` and `cityflow.mta.realtime`, 6 partitions), `postgres` (5432), `spark` (one container, `local[*]`, runs the streaming job and local dev jobs; batch jobs at scale go to Dataproc), `airflow` (UI 8081, standalone mode, own metadata DB `airflow` in the same Postgres), `dashboard` (8501). Repo root mounts at `/opt/cityflow`; `./data` mounts at `/opt/cityflow/data`. Makefile targets: `up`, `down`, `logs`, `test`, `ps`.
 
-- [ ] **Step 1:** Pick current image tags and check that they exist on Docker Hub: `apache/kafka`, `postgres:16`, `apache/spark` (4.0.x, python3, Java 17), `apache/airflow:2.10.x-python3.12`.
+- [ ] **Step 1:** Pick current image tags and check that they exist on Docker Hub: `apache/kafka`, `postgres:16`, `apache/spark` (3.5.x, python3, Java 17), `apache/airflow:2.10.x-python3.12`.
 - [ ] **Step 2:** Write the compose file and Dockerfiles. Spark and Airflow images install the package with `pip install -e /opt/cityflow`.
 - [ ] **Step 3:** Verify: `docker compose config --quiet` exits 0. If the Docker daemon runs, also `docker compose up -d` and `docker compose ps` shows every service healthy.
 - [ ] **Step 4:** Commit: `feat: docker compose stack for kafka, spark, postgres, airflow, dashboard`.
@@ -180,7 +182,7 @@ Tasks 1.1–1.5 are independent and run in parallel. Each one runs on its own br
   - `spark.get_spark(app_name: str, master: str | None = None) -> SparkSession` — `local[*]` when `master` is None and `SPARK_MASTER` is unset.
   - `clean_trips.normalize(df: DataFrame, service: str) -> DataFrame` — maps raw columns to the clean trip schema.
   - `clean_trips.apply_rules(df: DataFrame, year: int, month: int) -> DataFrame` — drops: null or out-of-range zones, `duration_min <= 0` or `> 240`, `trip_miles < 0` or `> 200`, `fare < 0`, pickup outside (year, month).
-  - `clean_trips.clean_month(spark, service: str, year: int, month: int, settings) -> dict` — writes `clean/trips` (dynamic partition overwrite) and returns `{"records_in": int, "records_out": int, "records_dropped": int}`.
+  - `clean_trips.clean_month(spark, service: str, year: int, month: int, settings) -> dict` — reads `settings.lake("raw", "tlc", service, file)`, writes `settings.lake("clean", "trips")` (dynamic partition overwrite) and returns `{"records_in": int, "records_out": int, "records_dropped": int}`.
   - CLI: `python -m cityflow.batch.clean_trips --service yellow --year 2024 --month 1`
 
 - [ ] **Step 1:** Write failing tests (all `@pytest.mark.spark`): `test_normalize_yellow_columns`, `test_normalize_fhv_nulls_fare`, `test_clean_handles_missing_cbd_fee` (2024 yellow row → `cbd_fee == 0.0`), `test_clean_drops_bad_rows` (one row per rule + one good row → only the good row stays), `test_clean_month_counts` (`records_in == records_out + records_dropped`).
@@ -188,6 +190,21 @@ Tasks 1.1–1.5 are independent and run in parallel. Each one runs on its own br
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run `pytest -m spark tests/batch -v` — expect PASS. If Java 17/21 is missing, report it; do not install it.
 - [ ] **Step 5:** Commit: `feat: spark job to clean TLC trips into the clean layer`.
+
+### Task 1.6: Dataproc runner (after gcloud login)
+
+**Files:**
+- Create: `scripts/dataproc/submit.sh`, `scripts/dataproc/stage_raw.sh`, `docs/dataproc.md`
+- Modify: `Makefile` (targets `package`, `submit JOB=... ARGS=...`)
+
+**Interfaces:**
+- Consumes: every Spark job's `main(argv)`; `CITYFLOW_LAKE_URI`.
+- Produces: `make package` builds `dist/cityflow.zip` (the `cityflow` package for `--py-files`); `submit.sh <module> [args]` runs `gcloud dataproc jobs submit pyspark` (or `spark-submit` over the `nyu-dataproc-m` IAP SSH host if job submission is not allowed); `stage_raw.sh` downloads raw files on the master node and puts them in the lake.
+
+- [ ] **Step 1:** Probe the cluster: name, region, image version (Spark and Python versions), HDFS home, GCS bucket access, permission to submit jobs. Record the facts in `docs/dataproc.md`.
+- [ ] **Step 2:** Write the scripts from what the probe allows.
+- [ ] **Step 3:** Verify: submit `cityflow.batch.clean_trips --service green --year 2024 --month 1` and read back the output row count.
+- [ ] **Step 4:** Commit: `feat: dataproc packaging and job submission`.
 
 ---
 

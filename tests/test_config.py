@@ -15,3 +15,8 @@ def test_defaults(monkeypatch):
 def test_env_override(monkeypatch):
     monkeypatch.setenv("CITYFLOW_DATA_DIR", "/lake")
     assert get_settings().agg_dir == Path("/lake/agg")
+
+
+def test_lake_uri(monkeypatch):
+    monkeypatch.setenv("CITYFLOW_LAKE_URI", "hdfs:///user/na4132/cityflow/")
+    assert get_settings().lake("clean", "trips") == "hdfs:///user/na4132/cityflow/clean/trips"

@@ -3,9 +3,9 @@ name = "cityflow"
 version = "0.1.0"
 description = "Real-time urban mobility analytics and demand prediction for NYC"
 readme = "README.md"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.11,<3.13"
 dependencies = [
-    "pyspark==4.0.1",
+    "pyspark>=3.5,<4.1",
     "pyarrow>=17",
     "pandas>=2.2",
     "requests>=2.32",
@@ -29,7 +29,7 @@ packages = ["src/cityflow"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 markers = [
-    "spark: needs a local Spark session (Java 17 or 21)",
+    "spark: needs a local Spark session (Java 17)",
     "integration: needs the Docker stack running",
     "network: downloads from the internet",
 ]
@@ -37,4 +37,4 @@ addopts = "-m 'not integration and not network'"
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py311"
