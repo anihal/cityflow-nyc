@@ -1,0 +1,12 @@
+.git
+.venv
+data
+docs
+.claude
+**/__pycache__
+**/.pytest_cache
+.ruff_cache
+checkpoints
+spark-warehouse
+airflow/logs
+.env
