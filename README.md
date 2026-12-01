@@ -64,11 +64,12 @@ make down    # stop
 | Service | Address | Notes |
 |---------|---------|-------|
 | Kafka | `localhost:9092` (in Docker: `kafka:29092`) | `kafka-init` creates the topics, 6 partitions each |
-| PostgreSQL | `localhost:5432` | databases `cityflow` and `airflow`, user/password `cityflow` |
+| PostgreSQL | `localhost:5432` | databases `cityflow` and `airflow`, credentials from `.env` |
 | Spark | `docker compose exec spark spark-submit ...` | one `local[*]` container with the Kafka connector; UI on `localhost:4040` |
-| Airflow | http://localhost:8081 | login `admin` / `admin` |
+| Airflow | http://localhost:8081 | login `admin` / `AIRFLOW_ADMIN_PASSWORD` from `.env` |
 | Dashboard | http://localhost:8501 | Streamlit |
 
+Run `cp .env.example .env` before `make up`. Every port binds to `127.0.0.1` only.
 The repo mounts at `/opt/cityflow` in every CityFlow container. Heavy batch jobs run on
 Dataproc, not in this stack.
 

@@ -4,7 +4,7 @@ name: cityflow
 x-cityflow-env: &cityflow-env
   CITYFLOW_DATA_DIR: /opt/cityflow/data
   CITYFLOW_LAKE_URI: /opt/cityflow/data
-  CITYFLOW_POSTGRES_DSN: postgresql://${POSTGRES_USER:-cityflow}:${POSTGRES_PASSWORD:-cityflow}@postgres:5432/${POSTGRES_DB:-cityflow}
+  CITYFLOW_POSTGRES_DSN: postgresql://${POSTGRES_USER:-cityflow}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-cityflow}
   CITYFLOW_KAFKA_BOOTSTRAP: kafka:29092
 
 x-cityflow-volumes: &cityflow-volumes
@@ -16,7 +16,7 @@ services:
     image: apache/kafka:4.4.0
     hostname: kafka
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -57,10 +57,10 @@ services:
   postgres:
     image: postgres:16.16
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-cityflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cityflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-cityflow}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -86,7 +86,7 @@ services:
       <<: *cityflow-env
     volumes: *cityflow-volumes
     ports:
-      - "4040:4040"
+      - "127.0.0.1:4040:4040"
 
   airflow:
     build:
@@ -98,21 +98,22 @@ services:
         condition: service_healthy
     environment:
       <<: *cityflow-env
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?set AIRFLOW_ADMIN_PASSWORD in .env}
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/cityflow/dags
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-cityflow}:${POSTGRES_PASSWORD:-cityflow}@postgres:5432/airflow
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-cityflow}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/airflow
     command:
       - bash
       - -c
       - |
         airflow db migrate
-        airflow users create --username admin --password admin --firstname Admin \
+        airflow users create --username admin --password "$${AIRFLOW_ADMIN_PASSWORD}" --firstname Admin \
           --lastname User --role Admin --email admin@example.com || true
         exec airflow standalone
     volumes: *cityflow-volumes
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8080/health > /dev/null"]
       interval: 15s
@@ -132,7 +133,7 @@ services:
       <<: *cityflow-env
     volumes: *cityflow-volumes
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"]
       interval: 15s
