@@ -13,6 +13,9 @@ because the park and the underpass are outside the toll zone.
 
 Fallback without the geofence: Manhattan zones whose centroid lies south of a line along
 60th St, without the islands (zones 103-105, 202). This gives the same 38 zones as ``yfdc-w5jh``.
+
+``build_zone_ref`` uses the MTA list (``MTA_CBD_TAXI_ZONES``) for ``in_cbd``, so the congestion
+pricing study uses the official definition. ``cbd_zone_ids`` stays as a geometric cross-check.
 """
 
 from __future__ import annotations
@@ -32,6 +35,51 @@ CBD_GEOFENCE_URL = (
 )
 CBD_GEOFENCE_FILE = "cbd_geofence.geojson"
 CBD_MIN_AREA_SHARE = 0.5
+
+# MTA "Central Business District Taxi Zones" (data.ny.gov ``yfdc-w5jh``): the official list.
+MTA_CBD_TAXI_ZONES_DATASET = "yfdc-w5jh"
+MTA_CBD_TAXI_ZONES = frozenset(
+    {
+        4,
+        12,
+        13,
+        45,
+        48,
+        50,
+        68,
+        79,
+        87,
+        88,
+        90,
+        100,
+        107,
+        113,
+        114,
+        125,
+        137,
+        144,
+        148,
+        158,
+        161,
+        162,
+        163,
+        164,
+        170,
+        186,
+        209,
+        211,
+        224,
+        229,
+        230,
+        231,
+        232,
+        233,
+        234,
+        246,
+        249,
+        261,
+    }
+)
 
 # 60th St from the Hudson (12th Ave) to the East River (FDR Drive), lon/lat.
 SIXTIETH_ST_WEST = (-73.9937, 40.7724)
@@ -84,11 +132,18 @@ def cbd_zone_ids(zones_shp_zip: Path, cbd_geojson: Path | None = None) -> set[in
 
 
 def build_zone_ref(
-    lookup_csv: Path, zones_shp_zip: Path, out: Path, *, cbd_geojson: Path | None = None
+    lookup_csv: Path,
+    zones_shp_zip: Path,
+    out: Path,
+    *,
+    cbd_geojson: Path | None = None,
+    cbd_ids: set[int] | frozenset[int] | None = MTA_CBD_TAXI_ZONES,
 ) -> Path:
     """Write the zone reference (``ref/zones``) as `out`/zones.parquet and return that file.
 
     Columns: zone_id, borough, zone, service_zone, in_cbd. Zone IDs 264/265 are dropped.
+    ``in_cbd`` comes from `cbd_ids` (default: the official MTA list). Pass ``cbd_ids=None``
+    to compute it from geometry with ``cbd_zone_ids``.
     """
     import pandas as pd
 
@@ -102,7 +157,9 @@ def build_zone_ref(
         }
     )
     ref = ref[~ref["zone_id"].isin(UNKNOWN_ZONES)].sort_values("zone_id")
-    ref["in_cbd"] = ref["zone_id"].isin(cbd_zone_ids(zones_shp_zip, cbd_geojson))
+    if cbd_ids is None:
+        cbd_ids = cbd_zone_ids(zones_shp_zip, cbd_geojson)
+    ref["in_cbd"] = ref["zone_id"].isin(cbd_ids)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     path = out / "zones.parquet"

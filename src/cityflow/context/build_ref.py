@@ -90,7 +90,7 @@ def build_ref(data_dir: Path, years: list[int], *, download: bool = True) -> dic
     cbd = sorted(int(z) for z in zones.loc[zones["in_cbd"], "zone_id"])
     return {
         "run_id": stats.run_id,
-        "cbd_source": "geofence" if geofence else "centroid",
+        "cbd_source": "mta_list_yfdc-w5jh",
         "zones": len(zones),
         "cbd_zones": cbd,
         "stations": len(station_zone),

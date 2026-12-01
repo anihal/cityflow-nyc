@@ -1,7 +1,12 @@
 import pandas as pd
 import pytest
 
-from cityflow.context.zones import build_zone_ref, cbd_zone_ids, download_cbd_geofence
+from cityflow.context.zones import (
+    MTA_CBD_TAXI_ZONES,
+    build_zone_ref,
+    cbd_zone_ids,
+    download_cbd_geofence,
+)
 from cityflow.ingest.zones import download_zones
 
 
@@ -41,3 +46,19 @@ def test_build_zone_ref_drops_unknown_zones(zone_files, tmp_path):
     assert len(df) == 263
     assert df.zone_id.max() == 263
     assert df.set_index("zone_id").loc[230, "in_cbd"]
+    # The official MTA list decides in_cbd: Battery Park (12) is in, 38 zones in total.
+    assert df.set_index("zone_id").loc[12, "in_cbd"]
+    assert df.in_cbd.sum() == 38
+
+
+def test_mta_cbd_list_has_38_manhattan_zones():
+    assert len(MTA_CBD_TAXI_ZONES) == 38
+    assert 230 in MTA_CBD_TAXI_ZONES and 74 not in MTA_CBD_TAXI_ZONES
+
+
+@pytest.mark.network
+def test_mta_cbd_list_matches_geofence(zone_files):
+    _, shp_zip, geofence = zone_files
+    # The geofence area rule misses only Battery Park (12), which is mostly parkland.
+    assert MTA_CBD_TAXI_ZONES - cbd_zone_ids(shp_zip, geofence) == {12}
+    assert cbd_zone_ids(shp_zip, geofence) <= MTA_CBD_TAXI_ZONES
