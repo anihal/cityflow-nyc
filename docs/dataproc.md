@@ -95,7 +95,10 @@ scripts/dataproc/submit.sh cityflow.batch.smoke --service green --year 2024 --mo
 
 1. Builds `dist/cityflow.zip`.
 2. Copies `cityflow.zip` and `scripts/dataproc/run.py` to `~/cityflow` on the master.
-3. Runs `spark-submit --master yarn --deploy-mode client --py-files cityflow.zip run.py <module> [args...]` with `CITYFLOW_LAKE_URI` set to the lake root.
+3. Runs `spark-submit --master yarn --deploy-mode cluster --py-files cityflow.zip run.py <module> [args...]` with `CITYFLOW_LAKE_URI` set to the lake root, in its own remote folder `<workdir>/jobs/<timestamp>-<pid>` (deleted afterwards), so parallel jobs never overwrite each other's zip.
+4. Prints the driver's stdout from the YARN logs and exits with spark-submit's exit code.
+
+**Why cluster mode:** the master node caps each user at 3 GB of memory (systemd `user-<uid>.slice`). In client mode every driver runs on the master, so an Airflow job and a manual job together can be killed, which shows up as SSH exit code 255. Cluster mode runs the driver in a YARN container. Set `CITYFLOW_DEPLOY_MODE=client` to get the old behaviour.
 
 `run.py` imports `<module>` and calls `main(sys.argv[2:])`. Every job needs a `main(argv)` function. Driver logs stream back to your terminal. The script exits non-zero when the job fails.
 
