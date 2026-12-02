@@ -296,13 +296,55 @@ Tasks 2.1–2.4 run in parallel, each on its own branch. Sprint 1 code is on `ma
 
 Done in `src/cityflow/runs.py` (shared module above). Sprint 4 dashboard reads `pipeline_runs`.
 
-## Sprint 3 — Analytics (outline)
+## Sprint 3 — Analytics
 
-- **3.1 Feature table:** lags (1h, 2h, 3h, same hour last week), hour, weekday, holiday, weather, subway entries.
-- **3.2 Forecast:** `ml/forecast.py` — MLlib `GBTRegressor`, one model per horizon (1, 2, 3 h); time-based train/test split; baseline = same hour last week; MAE/MAPE → `forecast_metrics`, predictions → `forecasts`.
-- **3.3 Anomaly baseline + flags:** `ml/anomaly.py` — mean/std per zone × hour-of-week → `demand_baseline`; streaming job flags windows with |z| > 3 → `anomalies`.
-- **3.4 Congestion pricing DiD:** `analysis/congestion_did.py` — CBD zones (from `zones.in_cbd`) vs others, pre vs post `CONGESTION_PRICING_START`; trips, travel time, fares, subway entries; regression with zone and week fixed effects → `congestion_did`.
-- **3.5 Weather and holiday effects:** compare demand and travel time on rain/snow/holiday hours vs matched normal hours.
+Three tasks run in parallel, each on its own branch. The Airflow DAG backfills 2024-01 → 2025-06 at the same time; each task verifies on the months already loaded, and the final full-range runs happen after the backfill.
+
+### Shared contracts (all Sprint 3 tasks)
+
+- **Demand:** total pickups across `yellow`, `green`, `fhvhv` per zone-hour, from `agg/zone_hour` (lake) or `zone_hour_demand` (Postgres).
+- **Dense grid:** analyses use every zone 1–263 × every hour in range; a missing zone-hour has 0 pickups.
+- **hour_of_week:** 0–167, Monday 00:00 = 0, from New York wall-clock `hour_ts` (see the Sprint 2 time-zone note).
+- **Periods:** history 2024-01-01 → 2025-06-30. Forecast train `hour_ts < 2025-04-01`, test `2025-04-01 ≤ hour_ts < 2025-07-01` (`eval_start = 2025-04-01`). Congestion pricing post period starts `CONGESTION_PRICING_START` (2025-01-05).
+- **Run stats:** every job records a `RunStats` row (`cityflow.runs`).
+- **Schema changes:** only Task 3.C edits `src/cityflow/db/schema.sql`; only Task 3.C edits `pyproject.toml`.
+- **Commits:** the user's git identity only; no attribution lines.
+
+### Task 3.A: Feature table + demand forecast (Spark MLlib on Dataproc)
+
+**Files:** `src/cityflow/ml/__init__.py`, `ml/features.py`, `ml/forecast.py`; tests `tests/ml/test_features.py`, `tests/ml/test_forecast.py`.
+
+**Interfaces:**
+- `features.dense_demand(spark, zone_hour: DataFrame, start: str, end: str) -> DataFrame` — (zone_id, hour_ts, pickups) on the dense grid.
+- `features.build_features(demand, weather, subway, holidays) -> DataFrame` — per (zone_id, hour_ts): `pickups`, `lag_1h`, `lag_2h`, `lag_3h`, `lag_1w` (same hour last week), `hour`, `dow`, `hour_of_week`, `is_holiday`, `temp_c`, `precip_mm`, `snow_mm`, `subway_lag_1h`, and labels `y_h1`, `y_h2`, `y_h3` (pickups at t+1, t+2, t+3) and `base_h1..3` (pickups at t+h−168h). Window functions partitioned by zone, ordered by hour. Written to `agg/features/` partitioned by year, month.
+- `forecast.train_and_evaluate(spark, features, horizon: int, eval_start: str, eval_end: str) -> (metrics: dict, predictions: DataFrame)` — `GBTRegressor` (features: lags, calendar, weather, subway, zone_id); metrics `mae`, `mape` (MAPE over rows with actual > 0) for models `gbt` and `baseline_last_week`.
+- `forecast.main(argv)` — runs horizons 1, 2, 3; writes `agg/forecasts/` (zone_id, target_hour, horizon_h, model, predicted, actual) and `agg/forecast_metrics/`; the loader (`cityflow.db.load`) gains datasets `forecasts` and `forecast_metrics`.
+
+**Tests:** `test_dense_demand_fills_zero`, `test_lags_and_labels` (known series → exact lag/label values), `test_last_week_baseline`, `test_mape_skips_zero_actuals`, `test_train_and_evaluate_small` (synthetic data; GBT beats baseline on a learnable pattern).
+
+### Task 3.B: Anomaly baseline + stream flags
+
+**Files:** `src/cityflow/ml/anomaly.py`; modify `src/cityflow/streaming/zone_demand_stream.py`; tests `tests/ml/test_anomaly.py`, additions to `tests/streaming/test_zone_demand_stream.py`.
+
+**Interfaces:**
+- `anomaly.window_counts(clean_trips: DataFrame) -> DataFrame` — 15-minute pickup counts and avg duration per zone from `clean/trips` (service `yellow`, the demo replay service), dense over zones × windows.
+- `anomaly.baseline(counts: DataFrame) -> DataFrame` — per (zone_id, hour_of_week): `mean_pickups`, `std_pickups`, `mean_duration`, `std_duration` of 15-minute windows. Written to `agg/demand_baseline/`; loader dataset `demand_baseline`. `main(argv)` runs on Dataproc (`--start`, `--end`).
+- `anomaly.score(windows: DataFrame, baseline: DataFrame, z: float = 3.0, min_expected: float = 1.0) -> DataFrame` — rows of `anomalies` (zone_id, window_start, metric, value, expected, z_score) where |z| > `z` and expected ≥ `min_expected`; std of 0 never divides.
+- Stream: `write_batch` scores each micro-batch against the baseline (loaded from Postgres once per query and cached) and upserts `anomalies`. Spikes (z > 3) are flagged at once; drops (z < −3) only once the watermark has passed the window end, because open windows are still filling.
+
+**Tests:** `test_baseline_mean_std`, `test_score_flags_spike`, `test_score_ignores_zero_std`, `test_drop_flagged_only_after_watermark`, stream test extended: a spike window lands in `anomalies`.
+
+### Task 3.C: Congestion pricing DiD + weather/holiday effects
+
+**Files:** `src/cityflow/analysis/__init__.py`, `analysis/panel.py`, `analysis/congestion_did.py`, `analysis/weather_effects.py`; modify `src/cityflow/db/schema.sql` (new table `weather_effects`), `pyproject.toml` (add `statsmodels`); tests `tests/analysis/`.
+
+**Interfaces:**
+- `panel.zone_day_panel(conn) -> pandas.DataFrame` — from Postgres: per (zone_id, date, service): trips, avg_duration_min, avg_fare, plus subway entries per (zone_id, date), `in_cbd`, `post` (date ≥ `CONGESTION_PRICING_START`). Small enough for pandas (~263 × 546 × 3 rows).
+- `congestion_did.estimate(panel, metric: str, service: str | None) -> DidResult` — OLS `metric ~ in_cbd:post + C(zone_id) + C(week)` with standard errors clustered by zone; `DidResult` has estimate, std_error, pre_in, pre_out, post_in, post_out (group means). Metrics: `log_trips`, `avg_duration_min`, `avg_fare`, `log_subway_entries`, per service and all services. Writes `congestion_did` (metric names like `log_trips_fhvhv`).
+- `weather_effects.estimate(conn) -> pandas.DataFrame` — `log(pickups+1) ~ rain + snow + holiday + C(zone_id):C(hour_of_week) + C(week)` on zone-hours (rain = precip_mm ≥ 0.5 and no snow; snow = snow_mm > 0); same for `avg_duration_min`. Table `weather_effects` (factor, metric, estimate, std_error, n) PK (factor, metric).
+- CLI: `python -m cityflow.analysis.congestion_did`, `python -m cityflow.analysis.weather_effects` — local, read and write Postgres.
+
+**Tests:** `test_did_recovers_known_effect` (synthetic panel with a planted +0.2 effect → estimate within ±0.02), `test_did_group_means`, `test_weather_effects_recovers_rain_effect` (synthetic), `test_panel_post_flag`.
 
 ## Sprint 4 — Dashboard and delivery (outline)
 

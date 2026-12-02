@@ -19,7 +19,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 USER airflow
 
-# Editable install. At runtime the repo bind mount replaces /opt/cityflow with the live source.
+# Editable install with the geo extra (build_ref runs in the stage_context step). At runtime the repo bind mount replaces /opt/cityflow with the live source.
 COPY --chown=airflow:root pyproject.toml README.md /opt/cityflow/
 COPY --chown=airflow:root src /opt/cityflow/src
-RUN pip install --no-cache-dir "apache-airflow==${AIRFLOW_VERSION}" "pyspark==3.5.10" -e /opt/cityflow
+RUN pip install --no-cache-dir "apache-airflow==${AIRFLOW_VERSION}" "pyspark==3.5.10" -e "/opt/cityflow[geo]"
