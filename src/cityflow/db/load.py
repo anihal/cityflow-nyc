@@ -84,6 +84,22 @@ DATASETS: dict[str, LoadSpec] = {
             "std_duration",
         ),
     ),
+    "forecasts": LoadSpec(
+        path="agg/forecasts",
+        table="forecasts",
+        key_cols=("zone_id", "target_hour", "horizon_h", "model"),
+        fmt="parquet",
+        columns=("zone_id", "target_hour", "horizon_h", "model", "predicted", "actual"),
+        time_cols=("target_hour",),
+    ),
+    "forecast_metrics": LoadSpec(
+        path="agg/forecast_metrics",
+        table="forecast_metrics",
+        key_cols=("model", "horizon_h", "eval_start"),
+        fmt="parquet",
+        columns=("model", "horizon_h", "eval_start", "mae", "mape"),
+        time_cols=("eval_start",),
+    ),
     "runs": LoadSpec(
         path="_runs",
         table="pipeline_runs",

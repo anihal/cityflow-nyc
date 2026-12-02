@@ -3,13 +3,14 @@
 The table lists each holiday on its actual date. When a holiday falls on a Saturday or a
 Sunday, the table also lists the federal day off (Friday before or Monday after) as
 "<name> (observed)".
+
+``holiday_rows`` needs only the standard library, so Spark jobs on Dataproc (no pandas on
+the driver) can use it.
 """
 
 from __future__ import annotations
 
 from datetime import date, timedelta
-
-import pandas as pd
 
 MON, THU, SAT, SUN = 0, 3, 5, 6
 
@@ -47,14 +48,20 @@ def _holidays(year: int) -> list[tuple[date, str]]:
     return days + observed
 
 
-def holiday_table(years: list[int]) -> pd.DataFrame:
-    """Return US federal holidays in `years` with columns ``date`` (datetime.date), ``name``."""
+def holiday_rows(years: list[int]) -> list[tuple[date, str]]:
+    """Return sorted (date, name) tuples of US federal holidays in `years`."""
     wanted = set(years)
     # A holiday of the next year can have its observed day in this year (Jan 1 on a Saturday).
-    rows = [
+    return sorted(
         (day, name)
         for year in sorted(wanted | {y + 1 for y in wanted})
         for day, name in _holidays(year)
         if day.year in wanted
-    ]
-    return pd.DataFrame(sorted(rows), columns=["date", "name"])
+    )
+
+
+def holiday_table(years: list[int]):
+    """Return US federal holidays in `years` as a pandas DataFrame: ``date``, ``name``."""
+    import pandas as pd
+
+    return pd.DataFrame(holiday_rows(years), columns=["date", "name"])

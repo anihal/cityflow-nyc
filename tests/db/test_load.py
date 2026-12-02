@@ -100,3 +100,28 @@ def test_load_runs_reads_json(tmp_path):
 def test_load_missing_path_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_dataset(FakeConn(), "zone_hour", tmp_path)
+
+
+def test_load_forecast_metrics_drops_extra_columns(tmp_path):
+    out = tmp_path / "agg" / "forecast_metrics"
+    out.mkdir(parents=True)
+    table = pa.table(
+        {
+            "model": ["gbt", "baseline_last_week"],
+            "horizon_h": pa.array([1, 1], pa.int32()),
+            "eval_start": pa.array([datetime(2025, 4, 1)] * 2, pa.timestamp("us", tz="UTC")),
+            "eval_end": pa.array([datetime(2025, 7, 1)] * 2, pa.timestamp("us", tz="UTC")),
+            "mae": [3.0, 5.0],
+            "mape": [0.2, 0.4],
+            "n": [10, 10],
+        }
+    )
+    pq.write_table(table, out / "part-00000.parquet")
+    conn = FakeConn()
+
+    assert load_dataset(conn, "forecast_metrics", tmp_path) == 2
+    row = conn.calls[0][1][0]
+    assert set(row) == {"model", "horizon_h", "eval_start", "mae", "mape"}
+    assert row["eval_start"] == datetime(2025, 4, 1, tzinfo=UTC)
+    assert DATASETS["forecasts"].key_cols == ("zone_id", "target_hour", "horizon_h", "model")
+    assert DATASETS["forecasts"].time_cols == ("target_hour",)
