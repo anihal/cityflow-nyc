@@ -258,26 +258,46 @@ def weekly_cbd_trend(
 def naive_did(trend: pd.DataFrame) -> dict | None:
     """Raw before/after comparison of mean weekly pickups, CBD vs. rest of NYC.
 
-    Returns percent changes ``cbd_change_pct``, ``rest_change_pct``, and ``gap_pct`` =
-    (1 + cbd) / (1 + rest) - 1, plus week counts. None without both periods. No controls:
-    a quick read, not the DiD estimate.
+    Each post-toll week is compared with the same week a year earlier (52 weeks back) when
+    those weeks are loaded, which removes most of the season; otherwise with every pre-toll
+    week. Returns percent changes ``cbd_change_pct``, ``rest_change_pct``, ``gap_pct`` =
+    (1 + cbd) / (1 + rest) - 1, week counts, and ``basis`` (``same weeks a year earlier`` or
+    ``all pre-toll weeks``). None without both periods. No other controls: a quick read, not
+    the DiD estimate.
     """
     if trend.empty:
         return None
     t = trend[trend["period"].isin(["pre", "post"])]
-    means = t.groupby(["in_cbd", "period"])["pickups"].mean()
-    need = [(c, p) for c in (True, False) for p in ("pre", "post")]
-    if any(k not in means.index for k in need):
+    weeks = t.drop_duplicates("week_start")
+    post_weeks = set(weeks.loc[weeks["period"] == "post", "week_start"])
+    pre_weeks = set(weeks.loc[weeks["period"] == "pre", "week_start"])
+    if not post_weeks or not pre_weeks:
         return None
-    cbd = means[(True, "post")] / means[(True, "pre")]
-    rest = means[(False, "post")] / means[(False, "pre")]
-    weeks = t.drop_duplicates("week_start")["period"].value_counts()
+    pairs = {w: w - pd.Timedelta(weeks=52) for w in post_weeks}
+    matched = {w: p for w, p in pairs.items() if p in pre_weeks}
+    if matched:
+        post_used, pre_used = set(matched), set(matched.values())
+        basis = "same weeks a year earlier"
+    else:
+        post_used, pre_used = post_weeks, pre_weeks
+        basis = "all pre-toll weeks"
+
+    def _ratio(in_cbd: bool) -> float:
+        g = t[t["in_cbd"] == in_cbd]
+        post = g.loc[g["week_start"].isin(post_used), "pickups"]
+        pre = g.loc[g["week_start"].isin(pre_used), "pickups"]
+        return post.mean() / pre.mean() if len(post) and len(pre) else np.nan
+
+    cbd, rest = _ratio(True), _ratio(False)
+    if np.isnan(cbd) or np.isnan(rest):
+        return None
     return {
         "cbd_change_pct": 100 * (cbd - 1),
         "rest_change_pct": 100 * (rest - 1),
         "gap_pct": 100 * (cbd / rest - 1),
-        "pre_weeks": int(weeks.get("pre", 0)),
-        "post_weeks": int(weeks.get("post", 0)),
+        "pre_weeks": len(pre_used),
+        "post_weeks": len(post_used),
+        "basis": basis,
     }
 
 
@@ -564,11 +584,11 @@ GROUP BY 1, 2, 3
 ORDER BY pickups DESC
 LIMIT %s
 """
-RECENT_ANOMALIES_SQL = """
+RECENT_ANOMALIES_SQL = f"""
 SELECT a.zone_id, z.zone, z.borough, a.window_start, a.metric, a.value, a.expected, a.z_score
 FROM anomalies a
 LEFT JOIN zones z USING (zone_id)
-WHERE a.window_start > (SELECT max(window_start) FROM anomalies) - make_interval(hours => %s)
+WHERE a.window_start > {_STREAM_SINCE}
 ORDER BY a.window_start DESC, abs(a.z_score) DESC
 LIMIT %s
 """
@@ -597,7 +617,7 @@ def busiest_zones_sql(hours: int, limit: int = 15) -> tuple[str, tuple]:
 
 
 def recent_anomalies_sql(hours: int, limit: int = 200) -> tuple[str, tuple]:
-    """Anomalies in the last `hours` before the newest flag, newest first."""
+    """Anomalies in the last `hours` of stream time, newest first."""
     return RECENT_ANOMALIES_SQL, (int(hours), int(limit))
 
 
@@ -745,3 +765,16 @@ def freshness_seconds(updated_at, now: pd.Timestamp) -> int | None:
     if updated_at is None or pd.isna(updated_at):
         return None
     return int((pd.Timestamp(now) - pd.Timestamp(updated_at)).total_seconds())
+
+
+def age_text(seconds: int | None) -> str:
+    """Return a short age: ``45 s ago``, ``12 min ago``, ``5.4 h ago``, ``3 days ago``."""
+    if seconds is None:
+        return "n/a"
+    if seconds < 120:
+        return f"{seconds} s ago"
+    if seconds < 2 * 3600:
+        return f"{seconds // 60} min ago"
+    if seconds < 2 * 86400:
+        return f"{seconds / 3600:.1f} h ago"
+    return f"{seconds // 86400} days ago"

@@ -232,6 +232,27 @@ def test_naive_did():
     assert out["rest_change_pct"] == pytest.approx(0.0)
     assert out["gap_pct"] == pytest.approx(-10.0)
     assert out["pre_weeks"] == 4 and out["post_weeks"] == 3
+    assert out["basis"] == "all pre-toll weeks"
+
+
+def test_naive_did_matches_same_weeks_a_year_earlier():
+    # 2024 weeks: CBD 800 in January (season low), 1200 later; 2025 January post weeks: 760.
+    rows = []
+    for w in pd.date_range("2024-01-01", "2025-01-27", freq="7D"):
+        if w >= pd.Timestamp("2025-01-06"):
+            cbd, rest = 760, 5000
+        elif w < pd.Timestamp("2024-02-01"):
+            cbd, rest = 800, 4000
+        else:
+            cbd, rest = 1200, 6000
+        rows += [(w, True, cbd, 168), (w, False, rest, 168)]
+    raw = pd.DataFrame(rows, columns=["week_start", "in_cbd", "pickups", "hours"])
+    out = an.naive_did(an.weekly_cbd_trend(raw))
+    assert out["basis"] == "same weeks a year earlier"
+    assert out["post_weeks"] == 4  # 2025-01-06 .. 2025-01-27
+    assert out["cbd_change_pct"] == pytest.approx(-5.0)  # 760 vs 800
+    assert out["rest_change_pct"] == pytest.approx(25.0)  # 5000 vs 4000
+    assert out["gap_pct"] == pytest.approx(100 * (0.95 / 1.25 - 1))
 
 
 def test_naive_did_without_post_period():
@@ -366,3 +387,11 @@ def test_freshness_seconds():
     now = pd.Timestamp("2026-12-02 12:00:30", tz="UTC")
     assert an.freshness_seconds(pd.Timestamp("2026-12-02 12:00:00", tz="UTC"), now) == 30
     assert an.freshness_seconds(None, now) is None
+
+
+def test_age_text():
+    assert an.age_text(None) == "n/a"
+    assert an.age_text(45) == "45 s ago"
+    assert an.age_text(12 * 60 + 5) == "12 min ago"
+    assert an.age_text(5 * 3600 + 1440) == "5.4 h ago"
+    assert an.age_text(3 * 86400 + 10) == "3 days ago"
