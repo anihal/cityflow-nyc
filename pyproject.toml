@@ -12,6 +12,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "kafka-python>=2.2",
     "python-dotenv>=1.0",
+    # Local only: OLS with clustered standard errors (cityflow.analysis).
+    "statsmodels>=0.14",
 ]
 
 [project.optional-dependencies]

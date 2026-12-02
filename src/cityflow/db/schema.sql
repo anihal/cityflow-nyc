@@ -102,6 +102,16 @@ CREATE TABLE IF NOT EXISTS congestion_did (
     PRIMARY KEY (metric)
 );
 
+-- factor: rain, snow or holiday. metric: log_pickups or avg_duration_min. n: zone-hours used.
+CREATE TABLE IF NOT EXISTS weather_effects (
+    factor     text NOT NULL,
+    metric     text NOT NULL,
+    estimate   double precision,
+    std_error  double precision,
+    n          bigint,
+    PRIMARY KEY (factor, metric)
+);
+
 CREATE TABLE IF NOT EXISTS pipeline_runs (
     run_id           text NOT NULL,
     job              text NOT NULL,

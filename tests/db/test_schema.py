@@ -14,6 +14,7 @@ EXPECTED_KEYS = {
     "forecasts": ["zone_id", "target_hour", "horizon_h", "model"],
     "forecast_metrics": ["model", "horizon_h", "eval_start"],
     "congestion_did": ["metric"],
+    "weather_effects": ["factor", "metric"],
     "pipeline_runs": ["run_id"],
 }
 
