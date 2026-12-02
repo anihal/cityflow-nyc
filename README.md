@@ -100,8 +100,8 @@ make demo-stop   # stop the replay and stream job (the stack keeps running)
    since its last load.
 3. Start the stream job (`zone_demand_stream.py`) in the `spark` container, unless one runs
    already. It fills `stream_zone_15min` and `anomalies`.
-4. Replay the first TLC file under `data/raw/tlc/green` (else `yellow`) into Kafka in the
-   background. Get one with `python -m cityflow.ingest --sources tlc --services green --start
+4. Replay the first TLC file under `data/raw/tlc/yellow` (else `green`) into Kafka in the
+   background. Get one with `python -m cityflow.ingest --sources tlc --services yellow --start
    2024-01 --end 2024-01`. A finished replay does not run again.
 5. Print the dashboard URL and open it (macOS).
 
@@ -109,7 +109,7 @@ Logs and PID files go to `.demo/`: `replay.log` and `stream.log`. Settings:
 
 | Variable | Default | Effect |
 |----------|---------|--------|
-| `DEMO_REPLAY_FILE` | first file in `data/raw/tlc/green` | TLC Parquet file to replay |
+| `DEMO_REPLAY_FILE` | first file in `data/raw/tlc/yellow` (else `green`) | TLC Parquet file to replay |
 | `DEMO_REPLAY_LIMIT` | `50000` | events to send |
 | `DEMO_REPLAY_SPEEDUP` | `600` | event-time seconds per wall-clock second |
 | `DEMO_REPLAY_AGAIN` | unset | `1` replays again after a finished replay (adds to the stream counts) |

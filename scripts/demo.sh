@@ -149,7 +149,8 @@ pick_replay_file() {
     return
   fi
   local svc f
-  for svc in green yellow; do
+  # Yellow first: the anomaly baseline (demand_baseline) is built from yellow trips.
+  for svc in yellow green; do
     f="$(find "$DATA_DIR/raw/tlc/$svc" -name '*.parquet' 2>/dev/null | sort | head -n 1)"
     [[ -n "$f" ]] && { echo "$f"; return; }
   done
@@ -169,7 +170,7 @@ start_replay() {
   file="$(pick_replay_file)"
   if [[ -z "$file" || ! -f "$file" ]]; then
     log "no TLC file to replay; download one with:"
-    log "  $py -m cityflow.ingest --sources tlc --services green --start 2024-01 --end 2024-01"
+    log "  $py -m cityflow.ingest --sources tlc --services yellow --start 2024-01 --end 2024-01"
     return
   fi
   # The service is the folder name: data/raw/tlc/<service>/<file>.parquet.
