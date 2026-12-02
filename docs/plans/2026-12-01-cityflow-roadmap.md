@@ -346,8 +346,53 @@ Three tasks run in parallel, each on its own branch. The Airflow DAG backfills 2
 
 **Tests:** `test_did_recovers_known_effect` (synthetic panel with a planted +0.2 effect → estimate within ±0.02), `test_did_group_means`, `test_weather_effects_recovers_rain_effect` (synthetic), `test_panel_post_flag`.
 
-## Sprint 4 — Dashboard and delivery (outline)
+## Sprint 4 — Dashboard and delivery
 
-- **4.1 Streamlit pages:** demand heat map (zone choropleth), trends by hour/day/season, congestion pricing, weather effects, forecast vs actual, live stream + anomalies, pipeline stats.
-- **4.2 Demo script:** `make demo` — start stack, load sample month, start replay, open dashboard.
-- **4.3 Report and slides:** findings and recommendations written for a city agency decision-maker.
+Three tasks run in parallel on branch `sprint-4` (built on `sprint-3`). The backfill finishes meanwhile; pages and figures must work on whatever months Postgres holds and show a hint for empty tables.
+
+### Shared contracts (all Sprint 4 tasks)
+
+- **Data access:** `cityflow.dashboard.db.query(sql, params) -> DataFrame` (no Streamlit). Pages use `dashboard/common.py`: `page(title, caption)`, `cached_query(sql, params_tuple)`, `require_rows(df, what)`.
+- **Time:** stored `hour_ts` / `window_start` is New York wall-clock time at UTC offset 0. Show it with `cityflow.dashboard.db.wall_clock` (drop the zone, never convert).
+- **Demand:** pickups summed over `yellow`, `green`, `fhvhv` unless a page offers a service filter.
+- **Logic vs. UI:** data shaping and Plotly figures live in `src/cityflow/dashboard/*.py` as pure functions with tests; files under `dashboard/` only call Streamlit. Aggregate in SQL; never pull all of `zone_hour_demand` (5.6M+ rows) into pandas.
+- **Page files (fixed names):** `dashboard/app.py` (Overview), `dashboard/pages/1_Demand_map.py`, `2_Trends.py`, `3_Congestion_pricing.py`, `4_Weather.py`, `5_Forecast.py`, `6_Live_stream.py`, `7_Pipeline.py`.
+- **Ownership:** only 4.C edits `pyproject.toml`, `Makefile` and `README.md`. Only 4.A edits `dashboard/app.py`. Nobody edits `schema.sql` or `docker-compose.yml`.
+- **Commits:** the user's git identity only; no attribution lines.
+
+### Task 4.A: Overview, demand map, trends, pipeline pages
+
+**Files:** `src/cityflow/dashboard/geo.py`, `src/cityflow/dashboard/demand.py`, `dashboard/app.py`, `dashboard/pages/1_Demand_map.py`, `2_Trends.py`, `7_Pipeline.py`; tests `tests/dashboard/test_geo.py`, `tests/dashboard/test_demand.py`.
+
+**Interfaces:**
+- `geo.zone_geojson(shp_zip: Path, out: Path, tolerance_m: float = 20) -> dict` — taxi zones as EPSG:4326 GeoJSON, simplified, feature id = `zone_id`; cached at `out` (`data/ref/zones/zones.geojson`).
+- `demand.py` — SQL builders and shapers: zone totals for a date range and service set, hour-of-day × day-of-week profile, daily series, monthly totals by service, CBD vs. non-CBD daily series; Plotly figures (choropleth, heat map, lines).
+- Overview: KPI tiles (trips loaded, months covered, zones, last pipeline run) and links to pages. Pipeline page: `pipeline_runs` table, records in/out/dropped by job and month, failed runs.
+
+**Tests:** `test_zone_geojson_ids_and_crs`, SQL builder tests (date range and services land in params, not string-formatted), shaping tests on small frames.
+
+### Task 4.B: Congestion pricing, weather, forecast, live stream pages
+
+**Files:** `src/cityflow/dashboard/analytics.py`, `dashboard/pages/3_Congestion_pricing.py`, `4_Weather.py`, `5_Forecast.py`, `6_Live_stream.py`; tests `tests/dashboard/test_analytics.py`.
+
+**Interfaces:**
+- `did_table(df)` — `congestion_did` rows → effect, 95% CI, and percent effect `exp(b) − 1` for `log_*` metrics; plus CBD vs. non-CBD weekly trend figure with the 2025-01-05 line.
+- `weather_table(df)` — same for `weather_effects`.
+- Forecast: metrics by model × horizon with GBT improvement over baseline; predicted vs. actual for a chosen zone and week.
+- Live stream: latest `stream_zone_15min` windows and `anomalies`, auto-refresh with `st.fragment(run_every=...)`.
+
+**Tests:** percent-effect and CI math, metric pivot and improvement, empty-input handling.
+
+### Task 4.C: `make demo` and report figures
+
+**Files:** `scripts/demo.sh`, `src/cityflow/report/__init__.py`, `src/cityflow/report/figures.py`; modify `Makefile`, `pyproject.toml` (extra `report = ["matplotlib>=3.9"]`), `README.md`; tests `tests/report/test_figures.py`.
+
+**Interfaces:**
+- `make demo` — start the stack, wait for health, load zones and data already in `data/` into Postgres, start a trip replay in the background, print and open the dashboard URL. Safe to rerun.
+- `python -m cityflow.report.figures --out docs/report/figures` — PNG figures (demand by hour/day, CBD vs. non-CBD trend, DiD estimates, weather effects, forecast error by horizon, pipeline volumes) and `docs/report/results.json` with the headline numbers. Skips a figure when its table is empty.
+
+**Tests:** each figure function writes a PNG from a small synthetic frame; `results.json` keys.
+
+### Task 4.D (after the backfill): report and slides
+
+Findings and recommendations for a city agency decision-maker, from the full-range results: `docs/report/report.md` and a slide deck.
