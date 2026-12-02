@@ -54,7 +54,7 @@ def test_month_steps_commands():
         "1",
     ]
     assert steps["stage_context"] == [
-        "python",
+        sys.executable,
         "-m",
         "cityflow.orchestration",
         "stage-context",

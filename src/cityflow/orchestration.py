@@ -24,6 +24,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DAG_SERVICES = ("yellow", "green", "fhvhv")
 LOAD_DATASETS = ("zones", "zone_hour", "weather_hourly", "subway_zone_hour", "runs")
 # pull.sh accepts one dataset folder at a time (agg/<name>, ref/<name> or _runs).
+# The interpreter that runs this module runs the Python steps too (no bare "python" on PATH).
+PYTHON = sys.executable
 PULL_SUBPATHS = ("agg/zone_hour", "agg/weather_hourly", "agg/subway_zone_hour", "_runs")
 STATION_ZONE_FILE = "station_zone/station_zone.parquet"
 
@@ -61,7 +63,7 @@ def context_steps(year: int, month: int) -> list[Step]:
     return [
         Step(
             "stage_context",
-            ["python", "-m", "cityflow.orchestration", "stage-context", *date_args],
+            [PYTHON, "-m", "cityflow.orchestration", "stage-context", *date_args],
         ),
         Step("join_context", _submit("cityflow.context.join_context", *date_args)),
         Step(
@@ -70,7 +72,7 @@ def context_steps(year: int, month: int) -> list[Step]:
         ),
         Step(
             "load_postgres",
-            _chain(*(["python", "-m", "cityflow.db.load", d] for d in LOAD_DATASETS)),
+            _chain(*([PYTHON, "-m", "cityflow.db.load", d] for d in LOAD_DATASETS)),
         ),
     ]
 
