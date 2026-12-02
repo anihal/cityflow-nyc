@@ -70,6 +70,20 @@ DATASETS: dict[str, LoadSpec] = {
         fmt="parquet",
         columns=("zone_id", "borough", "zone", "service_zone", "in_cbd"),
     ),
+    "demand_baseline": LoadSpec(
+        path="agg/demand_baseline",
+        table="demand_baseline",
+        key_cols=("zone_id", "hour_of_week"),
+        fmt="parquet",
+        columns=(
+            "zone_id",
+            "hour_of_week",
+            "mean_pickups",
+            "std_pickups",
+            "mean_duration",
+            "std_duration",
+        ),
+    ),
     "runs": LoadSpec(
         path="_runs",
         table="pipeline_runs",
