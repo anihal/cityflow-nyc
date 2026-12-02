@@ -20,6 +20,8 @@ dependencies = [
 # Local only: zone geometry (cityflow.context.zones, station map). Dataproc does not need it.
 geo = ["geopandas>=1.0", "shapely>=2.0", "pyproj>=3.6"]
 dashboard = ["streamlit>=1.40", "plotly>=5.24", "cityflow[geo]"]
+# Local only: static report figures (cityflow.report).
+report = ["matplotlib>=3.9"]
 dev = ["pytest>=8.3", "ruff>=0.8"]
 
 [build-system]
