@@ -21,6 +21,7 @@ metastore_db/
 derby.log
 checkpoints/
 airflow/logs/
+.demo/
 
 # os / editor
 .DS_Store

@@ -1,4 +1,4 @@
-.PHONY: up down logs ps test test-spark package submit stage lake-ls
+.PHONY: up down logs ps demo demo-stop figures test test-spark package submit stage lake-ls
 
 JAVA17 ?= /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 DATAPROC_SSH = gcloud compute ssh $${CITYFLOW_DATAPROC_HOST:-nyu-dataproc-m} \
@@ -16,6 +16,17 @@ logs:
 
 ps:
 	docker compose ps
+
+# Demo: stack + local data + trip replay + stream, then open the dashboard (safe to rerun)
+demo:
+	scripts/demo.sh
+
+demo-stop:  # stop the replay and stream that `make demo` started; the stack keeps running
+	scripts/demo.sh stop
+
+# Report figures and headline numbers from PostgreSQL (needs the `report` extra)
+figures:
+	.venv/bin/python -m cityflow.report.figures --out docs/report/figures
 
 # Tests
 test:

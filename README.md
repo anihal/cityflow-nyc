@@ -34,10 +34,13 @@ src/cityflow/
   ml/            demand forecast, anomaly baselines
   analysis/      congestion pricing study
   db/            PostgreSQL schema and writers
+  dashboard/     Postgres queries and figures for the Streamlit pages
+  report/        static report figures and headline numbers
 dags/            Airflow DAGs
 dashboard/       Streamlit app
 docker/          Dockerfiles and service config
 tests/
+scripts/         demo, Dataproc helpers
 data/            local data lake (git-ignored)
 ```
 
@@ -45,7 +48,7 @@ data/            local data lake (git-ignored)
 
 ```bash
 uv venv --python 3.12
-uv pip install -e '.[dev,geo]'
+uv pip install -e '.[dev,geo,report]'
 cp .env.example .env
 pytest
 ```
@@ -80,6 +83,48 @@ make down    # stop
 Run `cp .env.example .env` before `make up`. Every port binds to `127.0.0.1` only.
 The repo mounts at `/opt/cityflow` in every CityFlow container. Heavy batch jobs run on
 Dataproc, not in this stack.
+
+## Demo
+
+```bash
+make demo        # start the stack, load data, replay trips, open http://127.0.0.1:8501
+make demo-stop   # stop the replay and stream job (the stack keeps running)
+```
+
+`make demo` (`scripts/demo.sh`) is safe to rerun. It does these steps:
+
+1. Run `docker compose up -d` and wait for Postgres, Kafka (and its topics) and the dashboard.
+2. Upsert each dataset under `data/` into Postgres with `python -m cityflow.db.load <dataset>`:
+   `zones`, `zone_hour`, `weather_hourly`, `subway_zone_hour`, `demand_baseline`, `forecasts`,
+   `forecast_metrics`, `runs`. It skips a missing folder, and a folder with no changed files
+   since its last load.
+3. Start the stream job (`zone_demand_stream.py`) in the `spark` container, unless one runs
+   already. It fills `stream_zone_15min` and `anomalies`.
+4. Replay the first TLC file under `data/raw/tlc/green` (else `yellow`) into Kafka in the
+   background. Get one with `python -m cityflow.ingest --sources tlc --services green --start
+   2024-01 --end 2024-01`. A finished replay does not run again.
+5. Print the dashboard URL and open it (macOS).
+
+Logs and PID files go to `.demo/`: `replay.log` and `stream.log`. Settings:
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `DEMO_REPLAY_FILE` | first file in `data/raw/tlc/green` | TLC Parquet file to replay |
+| `DEMO_REPLAY_LIMIT` | `50000` | events to send |
+| `DEMO_REPLAY_SPEEDUP` | `600` | event-time seconds per wall-clock second |
+| `DEMO_REPLAY_AGAIN` | unset | `1` replays again after a finished replay (adds to the stream counts) |
+| `DEMO_FORCE_LOAD` | unset | `1` loads every dataset again |
+| `DEMO_NO_OPEN` | unset | `1` does not open the browser |
+
+## Report figures
+
+```bash
+make figures     # python -m cityflow.report.figures --out docs/report/figures
+```
+
+This writes PNG figures to `docs/report/figures/` and headline numbers to
+`docs/report/results.json`. It reads Postgres (`CITYFLOW_POSTGRES_DSN`) and skips a figure
+when its table is empty. It needs the `report` extra (matplotlib).
 
 ## Team
 
