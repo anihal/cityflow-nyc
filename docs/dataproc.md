@@ -73,6 +73,19 @@ scripts/dataproc/stage_raw.sh yellow 2024-01 2025-06
 - `<service>` is one of `yellow`, `green`, `fhv`, `fhvhv` (see `TLC_SERVICES` in `src/cityflow/config.py`).
 - Exits non-zero if a download fails.
 
+### Stage a local file
+
+```bash
+scripts/dataproc/stage_local.sh <local path> <lake subpath>
+scripts/dataproc/stage_local.sh data/raw/mta_ridership/2024-01.csv raw/mta_ridership/2024-01.csv
+scripts/dataproc/stage_local.sh data/raw/weather/central_park_2024.csv raw/weather/
+```
+
+- Copies the file to `~/cityflow/stage/` on the master, then runs `hdfs dfs -put -f` to `<lake>/<lake subpath>`.
+- A lake subpath that ends in `/` is a folder. The file keeps its name.
+- Deletes the copy on the master after the put.
+- Use it for MTA ridership and weather. The master downloads TLC files itself (`stage_raw.sh`).
+
 ### Submit a job
 
 ```bash
@@ -91,6 +104,23 @@ scripts/dataproc/submit.sh cityflow.batch.smoke --service green --year 2024 --mo
 ```bash
 gcloud compute ssh nyu-dataproc-m --zone=us-central1-f --tunnel-through-iap --quiet \
   --command='hdfs dfs -ls -R /user/na4132_nyu_edu/cityflow'
+```
+
+## Airflow
+
+The DAG `cityflow_monthly` (`dags/cityflow_monthly.py`) runs one month per run, 2024-01 to 2025-06.
+
+- Each task runs `python -m cityflow.orchestration run-step <task_id> --year Y --month M`. The logical date gives Y and M.
+- `src/cityflow/orchestration.py` holds the step commands: `stage_<service>`, `clean_<service>`, `aggregate_<service>` for `yellow`, `green`, `fhvhv`, then `stage_context`, `join_context`, `pull_agg`, `load_postgres`.
+- `stage_context` runs `python -m cityflow.ingest --sources mta,weather` for the month, then `stage_local.sh` for both files.
+- The DAG runs one task at a time (`max_active_tasks=1`) because the cluster is shared.
+- The `airflow` container has the Google Cloud CLI. Compose mounts `~/.config/gcloud` read-only at `/home/airflow/.config/gcloud`. The container copies it to `CLOUDSDK_CONFIG` (`/home/airflow/.config/gcloud-rw`) at start.
+- Run `gcloud auth login` on the host before you start the stack. Restart the `airflow` container after a new login.
+
+Run one step by hand (same command as Airflow):
+
+```bash
+python -m cityflow.orchestration run-step clean_green --year 2024 --month 1
 ```
 
 ## Troubleshooting

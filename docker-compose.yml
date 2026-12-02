@@ -21,7 +21,7 @@ services:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://:29092,PLAINTEXT_HOST://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://127.0.0.1:9092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
@@ -103,15 +103,31 @@ services:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/cityflow/dags
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-cityflow}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/airflow
+      # gcloud writes tokens and logs to its config dir. The host config is mounted read-only,
+      # so the command copies it to this writable dir first.
+      CLOUDSDK_CONFIG: /home/airflow/gcloud-rw
     command:
       - bash
       - -c
       - |
+        mkdir -p "$${CLOUDSDK_CONFIG}" && cp -rT /home/airflow/.config/gcloud "$${CLOUDSDK_CONFIG}" \
+          || { echo "gcloud config copy failed" >&2; exit 1; }
+        # Reuse the host's gcloud SSH key so OS Login does not get a new key per container.
+        mkdir -p ~/.ssh && chmod 700 ~/.ssh \
+          && cp /run/host-ssh/google_compute_engine /run/host-ssh/google_compute_engine.pub ~/.ssh/ \
+          && chmod 600 ~/.ssh/google_compute_engine \
+          || { echo "gcloud SSH key copy failed" >&2; exit 1; }
         airflow db migrate
         airflow users create --username admin --password "$${AIRFLOW_ADMIN_PASSWORD}" --firstname Admin \
           --lastname User --role Admin --email admin@example.com || true
         exec airflow standalone
-    volumes: *cityflow-volumes
+    volumes:
+      - .:/opt/cityflow
+      - ./data:/opt/cityflow/data
+      # Host gcloud login for the Dataproc scripts (IAP SSH). Run `gcloud auth login` on the host.
+      - ${HOME}/.config/gcloud:/home/airflow/.config/gcloud:ro
+      - ${HOME}/.ssh/google_compute_engine:/run/host-ssh/google_compute_engine:ro
+      - ${HOME}/.ssh/google_compute_engine.pub:/run/host-ssh/google_compute_engine.pub:ro
     ports:
       - "127.0.0.1:8081:8080"
     healthcheck:

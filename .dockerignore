@@ -2,7 +2,8 @@
 .venv
 data
 docs
-.claude
+# hidden files and folders (images copy only pyproject.toml, README.md and src)
+.*
 **/__pycache__
 **/.pytest_cache
 .ruff_cache

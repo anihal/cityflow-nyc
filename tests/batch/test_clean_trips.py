@@ -196,3 +196,30 @@ def test_clean_month_counts(spark, hadoop_fs, tmp_path):
     # A rerun overwrites only its own partition and does not duplicate rows.
     clean_month(spark, "yellow", 2024, 1, settings)
     assert spark.read.parquet(settings.lake("clean", "trips")).count() == 1
+
+
+@pytest.mark.spark
+def test_clean_month_writes_run_row(spark, hadoop_fs, tmp_path):
+    import glob
+
+    from cityflow.batch.clean_trips import clean_month
+
+    settings = Settings(
+        data_dir=tmp_path, lake_uri=str(tmp_path / "lake"), postgres_dsn="", kafka_bootstrap=""
+    )
+    raw = _yellow_df(
+        spark,
+        [
+            _yellow_row(datetime(2024, 1, 2, 8), datetime(2024, 1, 2, 8, 20)),
+            _yellow_row(datetime(2024, 1, 2, 9), datetime(2024, 1, 2, 9, 10), pu=265),
+        ],
+    )
+    raw.write.parquet(settings.lake("raw", "tlc", "yellow", "yellow_tripdata_2024-01.parquet"))
+
+    clean_month(spark, "yellow", 2024, 1, settings)
+
+    run_dirs = glob.glob(settings.lake("_runs", "clean_trips-*"))
+    assert len(run_dirs) == 1
+    row = spark.read.json(run_dirs[0]).collect()[0]
+    assert (row.job, row.status) == ("clean_trips", "success")
+    assert (row.records_in, row.records_out, row.records_dropped) == (2, 1, 1)

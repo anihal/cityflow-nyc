@@ -45,9 +45,17 @@ data/            local data lake (git-ignored)
 
 ```bash
 uv venv --python 3.12
-uv pip install -e '.[dev]'
+uv pip install -e '.[dev,geo]'
 cp .env.example .env
 pytest
+```
+
+If the repo is in an iCloud-synced folder (for example `~/Desktop`), keep the venv outside it.
+iCloud marks the venv's `.pth` files hidden, and Python then skips them (`No module named
+'cityflow'`):
+
+```bash
+uv venv --python 3.12 ~/.venvs/cityflow-nyc && ln -s ~/.venvs/cityflow-nyc .venv
 ```
 
 Spark tests need Java 17: `brew install openjdk@17`, then `make test-spark`. Dataproc commands: `make stage`, `make submit`, `make lake-ls` (see [docs/dataproc.md](docs/dataproc.md)).
@@ -63,7 +71,7 @@ make down    # stop
 
 | Service | Address | Notes |
 |---------|---------|-------|
-| Kafka | `localhost:9092` (in Docker: `kafka:29092`) | `kafka-init` creates the topics, 6 partitions each |
+| Kafka | `127.0.0.1:9092` (in Docker: `kafka:29092`) | `kafka-init` creates the topics, 6 partitions each |
 | PostgreSQL | `localhost:5432` | databases `cityflow` and `airflow`, credentials from `.env` |
 | Spark | `docker compose exec spark spark-submit ...` | one `local[*]` container with the Kafka connector; UI on `localhost:4040` |
 | Airflow | http://localhost:8081 | login `admin` / `AIRFLOW_ADMIN_PASSWORD` from `.env` |

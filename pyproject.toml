@@ -10,12 +10,14 @@ dependencies = [
     "pandas>=2.2",
     "requests>=2.32",
     "psycopg[binary]>=3.2",
-    "kafka-python-ng>=2.2",
+    "kafka-python>=2.2",
     "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]
-dashboard = ["streamlit>=1.40", "plotly>=5.24", "geopandas>=1.0"]
+# Local only: zone geometry (cityflow.context.zones, station map). Dataproc does not need it.
+geo = ["geopandas>=1.0", "shapely>=2.0", "pyproj>=3.6"]
+dashboard = ["streamlit>=1.40", "plotly>=5.24", "cityflow[geo]"]
 dev = ["pytest>=8.3", "ruff>=0.8"]
 
 [build-system]

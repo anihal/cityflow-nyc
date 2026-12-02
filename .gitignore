@@ -6,7 +6,7 @@ data/
 # python
 __pycache__/
 *.pyc
-.venv/
+.venv
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
@@ -26,5 +26,3 @@ airflow/logs/
 .DS_Store
 .idea/
 .vscode/
-.claude/settings.local.json
-.claude/worktrees/

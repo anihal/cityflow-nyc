@@ -164,7 +164,7 @@ Tasks 1.1–1.5 are independent and run in parallel. Each one runs on its own br
 
 - [ ] **Step 1:** Write failing tests: `test_trip_to_event_yellow`, `test_trip_to_event_fhvhv` (uses `PULocationID`, `base_passenger_fare`), `test_trip_to_event_drops_zone_264`, `test_schedule_speedup` (pickups 0s, 60s, 120s at speedup 60 → `[0.0, 1.0, 1.0]`), `test_schedule_sorts_input`, `test_run_replay_sends_all` (tiny Parquet in `tmp_path`, fake producer records calls, `speedup=float("inf")` means no waiting).
 - [ ] **Step 2:** Run `pytest tests/streaming -v` — expect FAIL.
-- [ ] **Step 3:** Implement. Use `kafka-python-ng` `KafkaProducer` only in the CLI path so tests use the fake.
+- [ ] **Step 3:** Implement. Use `kafka-python` `KafkaProducer` only in the CLI path so tests use the fake.
 - [ ] **Step 4:** Run `pytest tests/streaming -v` — expect PASS.
 - [ ] **Step 5:** Commit: `feat: kafka trip replay producer`.
 
@@ -206,13 +206,95 @@ Tasks 1.1–1.5 are independent and run in parallel. Each one runs on its own br
 
 ---
 
-## Sprint 2 — Batch and streaming pipelines (outline)
+## Sprint 2 — Batch and streaming pipelines
 
-- **2.1 Zone-hour aggregates:** `batch/aggregate.py` → `agg/zone_hour/` and `zone_hour_demand` table. Pickups, dropoffs, avg duration, avg fare, CBD fee total.
-- **2.2 Context joins:** weather to hour; MTA stations to taxi zones (spatial join of station lat/lon to the zone shapefile) → `subway_hourly_zone`; US federal holidays table.
-- **2.3 Streaming job:** `streaming/zone_demand_stream.py` — read `TRIPS_TOPIC`, 15-min tumbling window on `pickup_ts`, 30-min watermark, `foreachBatch` upsert to `stream_zone_15min`, late-record counter to `pipeline_runs`.
-- **2.4 Airflow DAGs:** `dags/cityflow_monthly.py` — ingest → clean → aggregate → load, per month, with retries; `pipeline_runs` row per task.
-- **2.5 Pipeline stats:** records processed, processing time, completeness, late records → `pipeline_runs`.
+Tasks 2.1–2.4 run in parallel, each on its own branch. Sprint 1 code is on `main`.
+
+### Shared contracts (all Sprint 2 tasks)
+
+**Run stats (Task 2.5, already built):** `cityflow.runs` — `RunStats(job=...)`, `.finish(status)`, `.as_row()`, `write_run(spark, settings.lake("_runs"), stats)`. Every batch job writes one run row. Jobs on Dataproc write JSON to the lake; the loader (Task 2.1) copies `_runs` into `pipeline_runs`.
+
+**Spark fixtures:** `tests/conftest.py` gives `spark` (local[2], UTC) and `hadoop_fs` (skips on Java 24+). Run Spark tests with `make test-spark` (Java 17).
+
+**Time zone:** TLC, MTA and weather timestamps are New York wall-clock times. Spark sessions run in UTC and keep wall-clock values unchanged. `hour_ts` in every table is New York wall-clock time truncated to the hour, stored as `timestamptz` at UTC offset 0. Write this in a code comment where you build `hour_ts`.
+
+**New lake paths:**
+
+| Data | Path | Written by |
+|------|------|-----------|
+| Zone-hour demand | `agg/zone_hour/` partitioned by `service`, `year`, `month` | 2.1 |
+| Weather by hour | `agg/weather_hourly/` | 2.2 |
+| Subway entries by zone-hour | `agg/subway_zone_hour/` partitioned by `year`, `month` | 2.2 |
+| Zone reference | `ref/zones/` (zone_id, borough, zone, service_zone, in_cbd) | 2.2 |
+| Station → zone map | `ref/station_zone/` (station_complex_id, zone_id) | 2.2 |
+| Holidays | `ref/holidays/` (date, name) | 2.2 |
+| Run stats | `_runs/<run_id>/` | every batch job |
+| Raw MTA / weather in the lake | `raw/mta_ridership/{YYYY}-{MM}.csv`, `raw/weather/central_park_{YYYY}.csv` | 2.4 staging |
+
+**Columns:** each `agg/` and `ref/` dataset has exactly the columns of its PostgreSQL table in `src/cityflow/db/schema.sql` (plus partition columns). `zone_hour_demand`: zone_id, hour_ts, service, pickups, dropoffs, avg_duration_min, avg_fare, cbd_fee_total.
+
+**Dataproc → PostgreSQL:** the cluster cannot reach local PostgreSQL. `scripts/dataproc/pull.sh <lake subpath>` copies an `agg/`, `ref/` or `_runs/` folder from HDFS to `data/<lake subpath>` locally. `python -m cityflow.db.load <dataset>` upserts the local Parquet/JSON into PostgreSQL.
+
+### Task 2.1: Zone-hour aggregates + lake-to-Postgres loader
+
+**Files:** Create `src/cityflow/batch/aggregate.py`, `src/cityflow/db/load.py`, `scripts/dataproc/pull.sh`. Test `tests/batch/test_aggregate.py`, `tests/db/test_load.py`.
+
+**Interfaces:**
+- `aggregate.zone_hour(clean: DataFrame) -> DataFrame` — one row per (zone_id, hour_ts, service). `pickups` counts by `pu_zone` + pickup hour; `dropoffs` counts by `do_zone` + dropoff hour (full outer join of the two). `avg_duration_min`, `avg_fare`, `cbd_fee_total` come from pickups.
+- `aggregate.aggregate_month(spark, service, year, month, settings) -> RunStats` — reads that partition of `clean/trips`, writes `agg/zone_hour` (dynamic partition overwrite), writes run stats. `main(argv)` CLI: `--service --year --month`.
+- `load.DATASETS: dict[str, LoadSpec]` — maps `zone_hour`, `weather_hourly`, `subway_zone_hour`, `zones`, `runs` to (local path, table, key columns, file format).
+- `load.load_dataset(conn, name: str, data_dir: Path, batch_size: int = 50_000) -> int` — reads with pyarrow (JSON for runs), upserts in batches with `cityflow.db.writer.upsert_rows`, returns rows written. CLI: `python -m cityflow.db.load zone_hour [--data-dir data]`.
+- `pull.sh <subpath>` — on the master, `hdfs dfs -get` into a temp dir, tar, `gcloud compute scp` back, unpack into `data/<subpath>`. Use `scripts/dataproc/env.sh`.
+
+**Tests:** `test_zone_hour_counts_pickups_and_dropoffs` (3 trips, 2 zones → exact counts), `test_zone_hour_dropoff_only_zone` (zone with only dropoffs has pickups 0), `test_zone_hour_truncates_to_hour`, `test_aggregate_month_writes_partition` (uses `hadoop_fs`), `test_load_dataset_batches` (fake conn records upserts, 5 rows with batch_size 2 → 3 calls), `test_load_unknown_dataset_raises`.
+
+**Verify on Dataproc:** `make submit JOB=cityflow.batch.aggregate ARGS="--service green --year 2024 --month 1"` and report the row count; `scripts/dataproc/pull.sh agg/zone_hour` and report the local file size.
+
+### Task 2.2: Context joins (weather, subway, zones, holidays)
+
+**Files:** Create `src/cityflow/context/__init__.py`, `zones.py`, `holidays.py`, `weather.py`, `subway.py`. Test `tests/context/`.
+
+**Interfaces:**
+- `zones.cbd_zone_ids(zones_shp_zip: Path, cbd_geojson: Path | None = None) -> set[int]` — taxi zones inside the Manhattan Congestion Relief Zone (Manhattan south of and including 60th St, excluding FDR Drive, West Side Highway and the Battery Park underpass). Use the MTA "Central Business District Geofence" dataset from data.ny.gov when it exists (find its ID); otherwise zone centroids south of 60th St in Manhattan. A zone counts as inside when more than 50% of its area is inside. Runs locally with geopandas (dashboard extra).
+- `zones.build_zone_ref(lookup_csv: Path, zones_shp_zip: Path, out: Path) -> Path` — writes `ref/zones` Parquet with `in_cbd`. Drop zone IDs 264/265.
+- `subway.station_zone_map(ridership_csv: Path, zones_shp_zip: Path) -> pandas.DataFrame` — station lat/lon → zone_id by point-in-polygon (EPSG:4326 → shapefile CRS). Stations outside every zone get the nearest zone.
+- `subway.subway_zone_hour(spark, ridership: DataFrame, station_zone: DataFrame) -> DataFrame` — sums `ridership` per (zone_id, hour_ts). Spark, runs on Dataproc.
+- `weather.weather_hourly(spark, raw: DataFrame) -> DataFrame` — one row per hour with columns `hour_ts, temp_c, precip_mm, snow_mm`; duplicate hours averaged (temp) or summed (precip, snow).
+- `holidays.holiday_table(years: list[int]) -> pandas.DataFrame` — US federal holidays (pure Python, no new dependency) with `date, name`.
+- CLI: `python -m cityflow.context.build_ref` (local: zones, station map, holidays → `data/ref/`) and `python -m cityflow.context.join_context --year --month` (Spark on Dataproc: weather + subway → `agg/`). Both write run stats.
+
+**Tests:** `test_cbd_zones_include_times_sq_and_exclude_harlem` (zone 230 Times Sq/Theatre District in, zone 74 East Harlem North out — use the real shapefile, `@pytest.mark.network`), `test_holidays_2025_has_thanksgiving` (`2025-11-27`), `test_weather_hourly_dedupes`, `test_subway_zone_hour_sums`, `test_station_zone_map_point_in_polygon` (synthetic square polygons).
+
+### Task 2.3: Streaming zone demand job
+
+**Files:** Create `src/cityflow/streaming/zone_demand_stream.py`. Test `tests/streaming/test_zone_demand_stream.py`.
+
+**Interfaces:**
+- `EVENT_SCHEMA: StructType` — the Kafka trip event JSON (Sprint 1 contract).
+- `parse_events(raw: DataFrame) -> DataFrame` — Kafka `value` bytes → columns of `EVENT_SCHEMA`, `pickup_ts`/`dropoff_ts` as timestamps.
+- `zone_windows(events: DataFrame) -> DataFrame` — `withWatermark("pickup_ts", "30 minutes")`, 15-minute tumbling window, group by `pu_zone`; columns `zone_id, window_start, pickups, avg_duration_min`.
+- `write_batch(batch_df, batch_id, dsn) -> None` — `foreachBatch` sink: upsert to `stream_zone_15min` with `updated_at = now()`; record batch stats (records, late rows) in `pipeline_runs` with job `zone_demand_stream`.
+- `main(argv)` — `--bootstrap`, `--topic`, `--checkpoint` (default `data/checkpoints/zone_demand`), `--trigger-seconds` (default 10). Uses `get_settings()` defaults. Runs in the Docker `spark` container with the Kafka connector.
+- Late records: events older than the watermark are dropped by Spark; count them with the streaming query progress metric `numRowsDroppedByWatermark` and store them as `late_records`.
+
+**Tests (all `@pytest.mark.spark`, batch DataFrames — no Kafka):** `test_parse_events_roundtrip` (JSON bytes → typed row), `test_zone_windows_15min` (pickups at 00:01, 00:14, 00:16 in zone 161 → windows 00:00 count 2 and 00:15 count 1), `test_zone_windows_groups_by_zone`, `test_write_batch_upserts` (fake upsert function injected; check rows and keys). Integration test (`@pytest.mark.integration`): replay 1,000 green events into Docker Kafka, run the query with `availableNow` trigger, assert rows in `stream_zone_15min`.
+
+### Task 2.4: Airflow DAG and full-range staging
+
+**Files:** Create `dags/cityflow_monthly.py`, `src/cityflow/orchestration.py`, `scripts/dataproc/stage_local.sh`. Modify `docker/airflow/Dockerfile` (install Google Cloud CLI), `docker-compose.yml` (mount `~/.config/gcloud` read-only into `airflow`). Test `tests/test_orchestration.py`.
+
+**Interfaces:**
+- `orchestration.month_steps(service: str, year: int, month: int) -> list[Step]` where `Step = (task_id: str, command: list[str])`. Order: `stage_<service>` (stage_raw.sh), `clean_<service>` (submit clean_trips), `aggregate_<service>` (submit aggregate), then once per month `stage_context` (stage_local.sh MTA + weather), `join_context`, `pull_agg`, `load_postgres`.
+- DAG `cityflow_monthly`: `schedule="@monthly"`, `start_date=2024-01-01`, `end_date=2025-06-30`, `catchup=True`, `max_active_runs=1`, retries 2 with 5-minute delay. One BashOperator per step for services `yellow`, `green`, `fhvhv` (fhv only if time allows). The logical date gives year and month.
+- `stage_local.sh <local path> <lake subpath>` — scp a local file to the master and `hdfs dfs -put -f` it.
+
+**Tests:** `test_month_steps_order` (stage before clean before aggregate; load last), `test_month_steps_commands` (exact command for green 2024-01 clean step), `test_dag_file_has_no_top_level_io` (import the DAG module with Airflow stubbed out by `sys.modules` fakes, or skip when Airflow is not installed).
+
+**Real run:** stage all of 2024-01..2025-06 raw TLC for `yellow`, `green`, `fhvhv` on Dataproc with `make stage`, then report `hdfs dfs -du -s -h` of `raw/tlc`. Keep within the 500 GB quota.
+
+### Task 2.5: Pipeline stats
+
+Done in `src/cityflow/runs.py` (shared module above). Sprint 4 dashboard reads `pipeline_runs`.
 
 ## Sprint 3 — Analytics (outline)
 
