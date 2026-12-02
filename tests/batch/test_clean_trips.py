@@ -155,7 +155,7 @@ def test_clean_drops_bad_rows(spark):
         row(pu=None),  # null zone
         row(do=264),  # unknown zone
         row(pu=0),  # out-of-range zone
-        row(dur=0.0),  # zero duration
+        row(dur=0.0, miles=0.0),  # zero duration, did not move
         row(dur=-3.0),  # negative duration
         row(dur=241.0),  # too long
         row(miles=-1.0),  # negative miles
@@ -167,6 +167,40 @@ def test_clean_drops_bad_rows(spark):
 
     assert len(out) == 1
     assert out[0].pu_zone == 161 and out[0].duration_min == 15.0
+
+
+def test_clean_keeps_zero_duration_trip_that_moved(spark):
+    # From 2025 one yellow vendor reports dropoff time = pickup time on every trip.
+    from cityflow.batch.clean_trips import apply_rules
+
+    t = datetime(2025, 6, 10, 12, 0)
+    rows = [("yellow", t, t, 161, 237, 1.5, 0.0, 12.0, 0.0, 0.0, 2025, 6)]
+    out = apply_rules(_clean_df(spark, rows), 2025, 6).collect()
+
+    assert len(out) == 1
+    assert out[0].duration_min is None  # unknown, so it stays out of avg_duration_min
+    assert out[0].fare == 12.0
+
+
+def test_normalize_negative_fare_with_positive_total_is_a_trip(spark):
+    # From 2025 many yellow trips have fare_amount < 0 but total_amount > 0: fare unknown.
+    # A negative total is a refund record: the fare stays negative and apply_rules drops it.
+    from cityflow.batch.clean_trips import apply_rules, normalize
+
+    p, d = datetime(2025, 6, 1, 8, 0), datetime(2025, 6, 1, 8, 15)
+    schema = (
+        "tpep_pickup_datetime timestamp, tpep_dropoff_datetime timestamp, trip_distance double, "
+        "PULocationID int, DOLocationID int, fare_amount double, total_amount double"
+    )
+    raw = spark.createDataFrame(
+        [(p, d, 2.3, 161, 237, -4.75, 3.06), (p, d, 1.4, 161, 237, -9.3, -14.0)], schema
+    )
+    out = normalize(raw, "yellow")
+
+    assert out.columns == CLEAN_COLUMNS
+    assert sorted(r.fare for r in out.collect() if r.fare is not None) == [-9.3]
+    kept = apply_rules(out, 2025, 6).collect()
+    assert len(kept) == 1 and kept[0].fare is None and kept[0].trip_miles == 2.3
 
 
 def test_clean_month_counts(spark, hadoop_fs, tmp_path):

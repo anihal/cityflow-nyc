@@ -41,6 +41,7 @@ RAW_COLUMNS: dict[str, dict[str, str | None]] = {
         "fare": "fare_amount",
         "tolls": "tolls_amount",
         "cbd_fee": "cbd_congestion_fee",
+        "total": "total_amount",
     },
     "green": {
         "pickup_ts": "lpep_pickup_datetime",
@@ -51,6 +52,7 @@ RAW_COLUMNS: dict[str, dict[str, str | None]] = {
         "fare": "fare_amount",
         "tolls": "tolls_amount",
         "cbd_fee": "cbd_congestion_fee",
+        "total": "total_amount",
     },
     "fhv": {
         "pickup_ts": "pickup_datetime",
@@ -61,6 +63,7 @@ RAW_COLUMNS: dict[str, dict[str, str | None]] = {
         "fare": None,
         "tolls": None,
         "cbd_fee": None,
+        "total": None,
     },
     "fhvhv": {
         "pickup_ts": "pickup_datetime",
@@ -71,6 +74,7 @@ RAW_COLUMNS: dict[str, dict[str, str | None]] = {
         "fare": "base_passenger_fare",
         "tolls": "tolls",
         "cbd_fee": "cbd_congestion_fee",
+        "total": None,
     },
 }
 
@@ -107,6 +111,11 @@ def normalize(df: DataFrame, service: str) -> DataFrame:
             return F.lit(default).cast("double")
         return col.cast("double")
 
+    # fare < 0 with total > 0 is a real trip with an unknown fare (common in 2025 yellow data).
+    # fare < 0 with total <= 0 (or no total) is a refund record: keep it negative so
+    # apply_rules drops it.
+    raw_fare, total = optional("fare", None), optional("total", None)
+    fare = F.when((raw_fare < 0) & (total > 0), F.lit(None).cast("double")).otherwise(raw_fare)
     pickup = required("pickup_ts").cast("timestamp")
     dropoff = required("dropoff_ts").cast("timestamp")
     out = df.select(
@@ -116,7 +125,7 @@ def normalize(df: DataFrame, service: str) -> DataFrame:
         required("pu_zone").cast("int").alias("pu_zone"),
         required("do_zone").cast("int").alias("do_zone"),
         optional("trip_miles", None).alias("trip_miles"),
-        optional("fare", None).alias("fare"),
+        fare.alias("fare"),
         optional("tolls", None).alias("tolls"),
         F.coalesce(optional("cbd_fee", 0.0), F.lit(0.0)).alias("cbd_fee"),
     )
@@ -130,16 +139,26 @@ def normalize(df: DataFrame, service: str) -> DataFrame:
 
 
 def apply_rules(df: DataFrame, year: int, month: int) -> DataFrame:
-    """Drop rows that break a cleaning rule. Null miles/fare (fhv) are kept."""
+    """Drop rows that break a cleaning rule. Null miles/fare (fhv) are kept.
+
+    A zero-duration trip that moved is kept with ``duration_min`` null.
+    """
     zone_ok = F.col("pu_zone").between(MIN_ZONE, MAX_ZONE) & F.col("do_zone").between(
         MIN_ZONE, MAX_ZONE
     )
-    duration_ok = (F.col("duration_min") > 0) & (F.col("duration_min") <= MAX_DURATION_MIN)
+    # dropoff = pickup with miles > 0 is a real trip with an unknown duration: from 2025 one
+    # yellow vendor reports every trip this way.
+    no_duration = (F.col("duration_min") == 0) & (F.col("trip_miles") > 0)
+    duration_ok = (
+        (F.col("duration_min") > 0) & (F.col("duration_min") <= MAX_DURATION_MIN)
+    ) | no_duration
     miles_ok = F.col("trip_miles").isNull() | F.col("trip_miles").between(0, MAX_TRIP_MILES)
     fare_ok = F.col("fare").isNull() | (F.col("fare") >= 0)
     month_ok = (F.year("pickup_ts") == year) & (F.month("pickup_ts") == month)
     # Null zone or duration makes the condition null, and filter() drops null.
-    return df.filter(zone_ok & duration_ok & miles_ok & fare_ok & month_ok)
+    kept = df.filter(zone_ok & duration_ok & miles_ok & fare_ok & month_ok)
+    duration = F.when(F.col("duration_min") == 0, F.lit(None).cast("double"))
+    return kept.withColumn("duration_min", duration.otherwise(F.col("duration_min")))
 
 
 def raw_path(settings: Settings, service: str, year: int, month: int) -> str:
