@@ -130,7 +130,13 @@ def _data_files(root: Path, suffix: str) -> list[Path]:
 
 def _read_batches(spec: LoadSpec, root: Path) -> Iterator[list[dict]]:
     if spec.fmt == "parquet":
-        dataset = ds.dataset(root, format="parquet", partitioning="hive")
+        # Read only .parquet files: other files (e.g. the dashboard's zones.geojson) may sit there.
+        dataset = ds.dataset(
+            [str(p) for p in _data_files(root, ".parquet")],
+            format="parquet",
+            partitioning="hive",
+            partition_base_dir=str(root),
+        )
         present = [c for c in spec.columns if c in dataset.schema.names]
         for batch in dataset.to_batches(columns=present):
             yield batch.to_pylist()
