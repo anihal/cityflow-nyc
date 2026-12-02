@@ -89,6 +89,30 @@ def test_context_stage_commands():
     ]
 
 
+def test_context_stage_commands_include_station_map():
+    cmds = orchestration.context_stage_commands(2025, 3, Path("data/raw"), Path("data/ref"))
+    assert cmds[-1] == [
+        "scripts/dataproc/stage_local.sh",
+        "data/ref/station_zone/station_zone.parquet",
+        "ref/station_zone/",
+    ]
+
+
+def test_pull_subpaths_are_accepted_by_pull_sh():
+    import re
+
+    script = Path("scripts/dataproc/pull.sh").read_text()
+    assert "^(agg|ref)/" in script  # pull.sh takes one dataset folder at a time
+    for sub in orchestration.PULL_SUBPATHS:
+        assert re.fullmatch(r"(agg|ref)/[A-Za-z0-9_./=-]+|_runs(/[A-Za-z0-9_.=-]+)?", sub), sub
+
+
+def test_load_datasets_exist_in_loader():
+    from cityflow.db.load import DATASETS
+
+    assert set(orchestration.LOAD_DATASETS) <= set(DATASETS)
+
+
 def test_run_step_runs_matching_command(monkeypatch):
     calls = []
 

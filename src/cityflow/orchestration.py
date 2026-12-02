@@ -22,8 +22,10 @@ from cityflow.config import TLC_SERVICES, get_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DAG_SERVICES = ("yellow", "green", "fhvhv")
-LOAD_DATASETS = ("zone_hour", "weather_hourly", "subway_zone_hour", "runs")
-PULL_SUBPATHS = ("agg", "_runs")
+LOAD_DATASETS = ("zones", "zone_hour", "weather_hourly", "subway_zone_hour", "runs")
+# pull.sh accepts one dataset folder at a time (agg/<name>, ref/<name> or _runs).
+PULL_SUBPATHS = ("agg/zone_hour", "agg/weather_hourly", "agg/subway_zone_hour", "_runs")
+STATION_ZONE_FILE = "station_zone/station_zone.parquet"
 
 
 class Step(NamedTuple):
@@ -86,28 +88,44 @@ def dag_steps(services: list[str] | tuple[str, ...], year: int, month: int) -> l
     return steps + context_steps(year, month)
 
 
-def context_stage_commands(year: int, month: int, raw_dir: Path) -> list[list[str]]:
-    """stage_local.sh commands that put the month's MTA file and the year's weather file in the lake."""
+def context_stage_commands(
+    year: int, month: int, raw_dir: Path, ref_dir: Path | None = None
+) -> list[list[str]]:
+    """stage_local.sh commands that put the month's MTA file, the year's weather file and
+    (with `ref_dir`) the station-to-zone map in the lake. join_context needs all three."""
     mta = f"mta_ridership/{year:04d}-{month:02d}.csv"
     weather = f"weather/central_park_{year:04d}.csv"
-    return [
+    cmds = [
         ["scripts/dataproc/stage_local.sh", str(raw_dir / rel), f"raw/{rel}"]
         for rel in (mta, weather)
     ]
+    if ref_dir is not None:
+        cmds.append(
+            [
+                "scripts/dataproc/stage_local.sh",
+                str(ref_dir / STATION_ZONE_FILE),
+                "ref/station_zone/",
+            ]
+        )
+    return cmds
 
 
 def stage_context(year: int, month: int) -> int:
-    """Download MTA ridership and weather locally, then put them in the Dataproc lake."""
+    """Download MTA ridership and weather, rebuild the reference tables (zones, station map,
+    holidays) locally, then put the month's inputs for join_context in the Dataproc lake."""
+    from cityflow.context.build_ref import main as build_ref_main
     from cityflow.ingest.__main__ import main as ingest_main
 
-    raw_dir = get_settings().raw_dir
+    settings = get_settings()
+    raw_dir = settings.raw_dir
     ym = f"{year:04d}-{month:02d}"
     rc = ingest_main(
         ["--sources", "mta,weather", "--start", ym, "--end", ym, "--raw-dir", str(raw_dir)]
     )
     if rc != 0:
         return rc
-    for cmd in context_stage_commands(year, month, raw_dir):
+    build_ref_main(["--data-dir", str(settings.data_dir)])
+    for cmd in context_stage_commands(year, month, raw_dir, settings.data_dir / "ref"):
         rc = subprocess.run(cmd, cwd=REPO_ROOT, check=False).returncode
         if rc != 0:
             return rc
