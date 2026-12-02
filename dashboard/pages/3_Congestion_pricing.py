@@ -69,9 +69,10 @@ if require_rows(trend, "zone-hour demand (zone_hour_demand)"):
 # ---------------------------------------------------------------- DiD
 st.subheader("Difference-in-differences estimates")
 st.caption(
-    "Compares the change in CBD zones with the change in all other zones over the same weeks, "
-    "on zone-days. Zone and week fixed effects remove fixed zone differences and city-wide "
-    "shocks (weather, holidays, season). 95% confidence intervals use standard errors "
+    "Compares the change in CBD zones with the change in all other zones, on zone-days from "
+    "Jan 5 to Jun 30 of 2025 (toll) and of 2024 (same calendar days, no toll), so CBD and "
+    "non-CBD seasonal patterns cancel. Zone and week fixed effects remove fixed zone "
+    "differences and city-wide shocks. 95% confidence intervals use standard errors "
     "clustered by zone."
 )
 did_raw = cached_query("SELECT * FROM congestion_did ORDER BY metric")
@@ -97,7 +98,7 @@ if require_rows(did, "difference-in-differences results (congestion_did)"):
             ),
             "pretrend": st.column_config.TextColumn(
                 "Pre-trend check",
-                help="Placebo test with a fake start date (2024-07-01) before the toll. "
+                help="Placebo test on 2024 data with a fake start date (2024-04-01). "
                 "'passes' = no effect found where none should exist.",
             ),
         },
@@ -126,11 +127,17 @@ if require_rows(did, "difference-in-differences results (congestion_did)"):
 - **95% CI:** the range of effects consistent with the data. If it includes 0, the data
   cannot rule out no effect.
 - **Key assumption (parallel trends):** without the toll, CBD and other zones would have
-  changed by the same percent. The placebo test checks this on pre-toll data with a fake
-  start date (2024-07-01); a "fails" result weakens the estimate.
+  changed by the same percent. The placebo test checks this on 2024 data with a fake
+  start date (2024-04-01); a "fails" result weakens the estimate. That test also compares
+  spring with winter, so read a "fails" as a warning, not a proof.
+- **Yellow taxis:** in 2025, app-booked yellow trips (flex fares) roughly tripled in Brooklyn,
+  Queens and the Bronx. That change outside the CBD is not caused by the toll, so the
+  yellow-only estimates are not reliable. Use the "all services" and high-volume FHV rows.
 - **Caveats:** other zones can be affected too (trips shift to just outside the CBD), which
   biases the comparison. Each zone counts equally, so the effect is for a typical zone, not
-  for total trips. Zones with under one trip a day before the toll are left out.
+  for total trips. Zones with under one trip a day before the toll are left out. Green cabs
+  may not pick up in the CBD, so there is no green-only estimate; green trips count in
+  "all services".
 """
         )
         means = did_raw[~did_raw["metric"].str.endswith(an.PLACEBO_SUFFIX)]

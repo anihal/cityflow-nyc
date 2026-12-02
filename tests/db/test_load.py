@@ -66,6 +66,20 @@ def test_load_dataset_batches(tmp_path):
     assert "year" not in row
 
 
+def test_load_parquet_skips_other_files(tmp_path):
+    # The dashboard caches zones.geojson next to ref/zones/zones.parquet.
+    _write_zone_hour(tmp_path, 3)
+    part = tmp_path / "agg" / "zone_hour" / "service=green"
+    (part / "cache.geojson").write_text("{}")
+    (part / "year=2024" / "month=1" / ".part-00000.parquet.crc").write_bytes(b"x")
+    conn = FakeConn()
+
+    written = load_dataset(conn, "zone_hour", tmp_path, batch_size=10)
+
+    assert written == 3
+    assert conn.calls[0][1][0]["service"] == "green"
+
+
 def test_load_unknown_dataset_raises(tmp_path):
     with pytest.raises(KeyError, match="no_such"):
         load_dataset(FakeConn(), "no_such", tmp_path)

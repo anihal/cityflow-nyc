@@ -1,0 +1,441 @@
+{
+  "generated_at": "2026-12-02T10:13:31+00:00",
+  "congestion_pricing_start": "2025-01-05",
+  "totals": {
+    "pickups": 409619871,
+    "by_service": {
+      "fhvhv": 345104723,
+      "green": 941380,
+      "yellow": 63573768
+    },
+    "zones": 262
+  },
+  "date_range": {
+    "start": "2024-01-01T00:00:00",
+    "end": "2025-06-30T23:00:00",
+    "months": 18
+  },
+  "congestion_did": [
+    {
+      "metric": "log_trips_yellow",
+      "unit": "log",
+      "estimate": -0.724482,
+      "std_error": 0.038074,
+      "ci_lo": -0.799107,
+      "ci_hi": -0.649858,
+      "pct": -51.542469,
+      "pct_lo": -55.026973,
+      "pct_hi": -47.787987
+    },
+    {
+      "metric": "log_trips_yellow_placebo",
+      "unit": "log",
+      "estimate": -0.151962,
+      "std_error": 0.02029,
+      "ci_lo": -0.191731,
+      "ci_hi": -0.112193,
+      "pct": -14.0979,
+      "pct_lo": -17.4471,
+      "pct_hi": -10.61282
+    },
+    {
+      "metric": "log_trips_fhvhv",
+      "unit": "log",
+      "estimate": -0.098156,
+      "std_error": 0.007,
+      "ci_lo": -0.111876,
+      "ci_hi": -0.084436,
+      "pct": -9.349288,
+      "pct_lo": -10.584517,
+      "pct_hi": -8.096996
+    },
+    {
+      "metric": "log_trips_fhvhv_placebo",
+      "unit": "log",
+      "estimate": -0.044079,
+      "std_error": 0.012809,
+      "ci_lo": -0.069185,
+      "ci_hi": -0.018974,
+      "pct": -4.312211,
+      "pct_lo": -6.684628,
+      "pct_hi": -1.879479
+    },
+    {
+      "metric": "log_trips_all",
+      "unit": "log",
+      "estimate": -0.051573,
+      "std_error": 0.005787,
+      "ci_lo": -0.062916,
+      "ci_hi": -0.04023,
+      "pct": -5.026575,
+      "pct_lo": -6.097799,
+      "pct_hi": -3.94313
+    },
+    {
+      "metric": "log_trips_all_placebo",
+      "unit": "log",
+      "estimate": -0.015727,
+      "std_error": 0.013702,
+      "ci_lo": -0.042584,
+      "ci_hi": 0.01113,
+      "pct": -1.560406,
+      "pct_lo": -4.168996,
+      "pct_hi": 1.119193
+    },
+    {
+      "metric": "avg_duration_min_yellow",
+      "unit": "minutes",
+      "estimate": 5.397623,
+      "std_error": 0.36684,
+      "ci_lo": 4.678617,
+      "ci_hi": 6.11663,
+      "pct": 34.95612,
+      "pct_lo": 30.299684,
+      "pct_hi": 39.612556
+    },
+    {
+      "metric": "avg_duration_min_yellow_placebo",
+      "unit": "minutes",
+      "estimate": 0.469095,
+      "std_error": 0.182087,
+      "ci_lo": 0.112205,
+      "ci_hi": 0.825985,
+      "pct": 3.160853,
+      "pct_lo": 0.756056,
+      "pct_hi": 5.56565
+    },
+    {
+      "metric": "avg_duration_min_fhvhv",
+      "unit": "minutes",
+      "estimate": -0.264587,
+      "std_error": 0.047316,
+      "ci_lo": -0.357326,
+      "ci_hi": -0.171848,
+      "pct": -1.294807,
+      "pct_lo": -1.748642,
+      "pct_hi": -0.840972
+    },
+    {
+      "metric": "avg_duration_min_fhvhv_placebo",
+      "unit": "minutes",
+      "estimate": 0.637645,
+      "std_error": 0.06095,
+      "ci_lo": 0.518184,
+      "ci_hi": 0.757106,
+      "pct": 3.24508,
+      "pct_lo": 2.637123,
+      "pct_hi": 3.853038
+    },
+    {
+      "metric": "avg_duration_min_all",
+      "unit": "minutes",
+      "estimate": -0.46692,
+      "std_error": 0.048738,
+      "ci_lo": -0.562446,
+      "ci_hi": -0.371394,
+      "pct": -2.445973,
+      "pct_lo": -2.946389,
+      "pct_hi": -1.945557
+    },
+    {
+      "metric": "avg_duration_min_all_placebo",
+      "unit": "minutes",
+      "estimate": 0.412675,
+      "std_error": 0.057093,
+      "ci_lo": 0.300773,
+      "ci_hi": 0.524577,
+      "pct": 2.240192,
+      "pct_lo": 1.632736,
+      "pct_hi": 2.847648
+    },
+    {
+      "metric": "avg_fare_yellow",
+      "unit": "dollars",
+      "estimate": 2.9354,
+      "std_error": 0.243346,
+      "ci_lo": 2.458442,
+      "ci_hi": 3.412359,
+      "pct": 16.551701,
+      "pct_lo": 13.862299,
+      "pct_hi": 19.241103
+    },
+    {
+      "metric": "avg_fare_yellow_placebo",
+      "unit": "dollars",
+      "estimate": 0.806782,
+      "std_error": 0.131289,
+      "ci_lo": 0.549455,
+      "ci_hi": 1.064109,
+      "pct": 4.684611,
+      "pct_lo": 3.190433,
+      "pct_hi": 6.178789
+    },
+    {
+      "metric": "avg_fare_fhvhv",
+      "unit": "dollars",
+      "estimate": 2.005678,
+      "std_error": 0.096764,
+      "ci_lo": 1.816021,
+      "ci_hi": 2.195334,
+      "pct": 7.237466,
+      "pct_lo": 6.553091,
+      "pct_hi": 7.92184
+    },
+    {
+      "metric": "avg_fare_fhvhv_placebo",
+      "unit": "dollars",
+      "estimate": 1.366726,
+      "std_error": 0.100488,
+      "ci_lo": 1.169769,
+      "ci_hi": 1.563683,
+      "pct": 5.175361,
+      "pct_lo": 4.429546,
+      "pct_hi": 5.921177
+    },
+    {
+      "metric": "avg_fare_all",
+      "unit": "dollars",
+      "estimate": 0.831715,
+      "std_error": 0.071599,
+      "ci_lo": 0.691381,
+      "ci_hi": 0.972048,
+      "pct": 3.324231,
+      "pct_lo": 2.763341,
+      "pct_hi": 3.885121
+    },
+    {
+      "metric": "avg_fare_all_placebo",
+      "unit": "dollars",
+      "estimate": 0.770477,
+      "std_error": 0.075267,
+      "ci_lo": 0.622953,
+      "ci_hi": 0.918001,
+      "pct": 3.203337,
+      "pct_lo": 2.589991,
+      "pct_hi": 3.816682
+    },
+    {
+      "metric": "log_subway_entries",
+      "unit": "log",
+      "estimate": 0.084764,
+      "std_error": 0.077251,
+      "ci_lo": -0.066649,
+      "ci_hi": 0.236176,
+      "pct": 8.845975,
+      "pct_lo": -6.447618,
+      "pct_hi": 26.639708
+    },
+    {
+      "metric": "log_subway_entries_placebo",
+      "unit": "log",
+      "estimate": 0.035099,
+      "std_error": 0.035527,
+      "ci_lo": -0.034535,
+      "ci_hi": 0.104732,
+      "pct": 3.572185,
+      "pct_lo": -3.394527,
+      "pct_hi": 11.041303
+    }
+  ],
+  "weather_effects": [
+    {
+      "factor": "rain",
+      "metric": "log_pickups",
+      "unit": "log",
+      "estimate": 0.081453,
+      "std_error": 0.010163,
+      "ci_lo": 0.061534,
+      "ci_hi": 0.101371,
+      "pct": 8.48621,
+      "pct_lo": 6.346699,
+      "pct_hi": 10.668765,
+      "n": 3319526
+    },
+    {
+      "factor": "snow",
+      "metric": "log_pickups",
+      "unit": "log",
+      "estimate": -0.01022,
+      "std_error": 0.022618,
+      "ci_lo": -0.05455,
+      "ci_hi": 0.034111,
+      "pct": -1.016751,
+      "pct_lo": -5.308909,
+      "pct_hi": 3.469962,
+      "n": 3319526
+    },
+    {
+      "factor": "holiday",
+      "metric": "log_pickups",
+      "unit": "log",
+      "estimate": 0.005958,
+      "std_error": 0.019893,
+      "ci_lo": -0.033033,
+      "ci_hi": 0.044948,
+      "pct": 0.597531,
+      "pct_lo": -3.249305,
+      "pct_hi": 4.597319,
+      "n": 3319526
+    },
+    {
+      "factor": "rain",
+      "metric": "avg_duration_min",
+      "unit": "minutes",
+      "estimate": 0.039682,
+      "std_error": 0.0544,
+      "ci_lo": -0.066941,
+      "ci_hi": 0.146306,
+      "pct": null,
+      "pct_lo": null,
+      "pct_hi": null,
+      "n": 3274571
+    },
+    {
+      "factor": "snow",
+      "metric": "avg_duration_min",
+      "unit": "minutes",
+      "estimate": 0.418685,
+      "std_error": 0.384566,
+      "ci_lo": -0.335065,
+      "ci_hi": 1.172434,
+      "pct": null,
+      "pct_lo": null,
+      "pct_hi": null,
+      "n": 3274571
+    },
+    {
+      "factor": "holiday",
+      "metric": "avg_duration_min",
+      "unit": "minutes",
+      "estimate": -0.910152,
+      "std_error": 0.126151,
+      "ci_lo": -1.157407,
+      "ci_hi": -0.662897,
+      "pct": null,
+      "pct_lo": null,
+      "pct_hi": null,
+      "n": 3274571
+    }
+  ],
+  "forecast_metrics": [
+    {
+      "model": "baseline_last_week",
+      "horizon_h": 1,
+      "mae": 19.488386,
+      "mape": 0.257568,
+      "mape_pct": 25.75681
+    },
+    {
+      "model": "gbt",
+      "horizon_h": 1,
+      "mae": 15.605261,
+      "mape": 0.223985,
+      "mape_pct": 22.398459,
+      "mae_improvement_pct": 19.925328
+    },
+    {
+      "model": "baseline_last_week",
+      "horizon_h": 2,
+      "mae": 19.488386,
+      "mape": 0.257568,
+      "mape_pct": 25.75681
+    },
+    {
+      "model": "gbt",
+      "horizon_h": 2,
+      "mae": 17.133723,
+      "mape": 0.241085,
+      "mape_pct": 24.108531,
+      "mae_improvement_pct": 12.082391
+    },
+    {
+      "model": "baseline_last_week",
+      "horizon_h": 3,
+      "mae": 19.488386,
+      "mape": 0.257568,
+      "mape_pct": 25.75681
+    },
+    {
+      "model": "gbt",
+      "horizon_h": 3,
+      "mae": 17.930462,
+      "mape": 0.253004,
+      "mape_pct": 25.300437,
+      "mae_improvement_pct": 7.994113
+    }
+  ],
+  "pipeline": [
+    {
+      "job": "aggregate",
+      "runs": 115,
+      "failed": 0,
+      "records_in": 843604165,
+      "records_out": 13339748,
+      "records_dropped": 0
+    },
+    {
+      "job": "anomaly_baseline",
+      "runs": 3,
+      "failed": 0,
+      "records_in": 82828392,
+      "records_out": 132552,
+      "records_dropped": 0
+    },
+    {
+      "job": "build_ref",
+      "runs": 19,
+      "failed": 0,
+      "records_in": 13167,
+      "records_out": 13129,
+      "records_dropped": 38
+    },
+    {
+      "job": "clean_trips",
+      "runs": 111,
+      "failed": 0,
+      "records_in": 895556432,
+      "records_out": 858375549,
+      "records_dropped": 37180883
+    },
+    {
+      "job": "congestion_did",
+      "runs": 2,
+      "failed": 0,
+      "records_in": 863166,
+      "records_out": 43,
+      "records_dropped": 0
+    },
+    {
+      "job": "forecast",
+      "runs": 3,
+      "failed": 1,
+      "records_in": 4412088,
+      "records_out": 4620384,
+      "records_dropped": 0
+    },
+    {
+      "job": "join_context",
+      "runs": 21,
+      "failed": 0,
+      "records_in": 6567230,
+      "records_out": 6567230,
+      "records_dropped": 0
+    },
+    {
+      "job": "weather_effects",
+      "runs": 3,
+      "failed": 0,
+      "records_in": 7832666,
+      "records_out": 18,
+      "records_dropped": 0
+    },
+    {
+      "job": "zone_demand_stream",
+      "runs": 2,
+      "failed": 0,
+      "records_in": 5000,
+      "records_out": 2743,
+      "records_dropped": 0
+    }
+  ]
+}

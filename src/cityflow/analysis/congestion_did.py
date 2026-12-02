@@ -23,9 +23,20 @@ Choices:
 - ``service=None`` sums trips over SERVICES and weights averages by trips ("_all" metrics).
 - ``log_subway_entries`` is per zone-day; it has no service.
 
+Sample (``same_season``): Jan 5 - Jun 30 of each year, so the toll period (2025) is compared
+with the same calendar days of 2024. CBD and other zones have different seasonal patterns
+(tourism, summer office lulls); week fixed effects remove only the seasonality they share.
+On the full 2024-01 .. 2025-06 range the 2024-07-01 placebo is clearly non-zero, which is that
+seasonal difference. The CLI prints the full-range estimates as a robustness check.
+
+Services: yellow, fhvhv and all services together. Green cabs may not pick up in the CBD, so a
+green-only CBD estimate is noise; green trips still count in the "_all" metrics.
+
 Pre-trend check (``placebo``): the same model on pre-period data only, with a fake start date
-(``PLACEBO_START``, 2024-07-01). An estimate far from 0 means CBD and other zones were already
-on different trends, and the main estimate is suspect. Rows are named ``<metric>_placebo``.
+(``PLACEBO_START``, 2024-04-01: Jan 5 - Mar 31 vs Apr 1 - Jun 30 of 2024). An estimate far from 0
+means CBD and other zones were already on different paths, and the main estimate is suspect.
+This check also mixes in spring-vs-winter seasonal differences, so read it as a warning sign,
+not a proof. Rows are named ``<metric>_placebo``.
 
 CLI: ``python -m cityflow.analysis.congestion_did`` reads PostgreSQL, writes ``congestion_did``.
 """
@@ -44,7 +55,9 @@ from cityflow.analysis.panel import SERVICES, zone_day_panel
 from cityflow.runs import RunStats
 
 METRICS = ("log_trips", "avg_duration_min", "avg_fare", "log_subway_entries")
-PLACEBO_START = "2024-07-01"
+PLACEBO_START = "2024-04-01"
+SEASON = ((1, 5), (6, 30))  # (month, day) first and last day kept in each year
+DID_SERVICES = ("yellow", "fhvhv")
 MIN_DAILY = 1.0
 TABLE = "congestion_did"
 
@@ -166,8 +179,16 @@ def placebo(
     return res
 
 
+def same_season(panel: pd.DataFrame) -> pd.DataFrame:
+    """Keep rows dated Jan 5 - Jun 30 (``SEASON``) of every year."""
+    (m0, d0), (m1, d1) = SEASON
+    md = pd.to_datetime(panel["date"])
+    key = md.dt.month * 100 + md.dt.day
+    return panel[(key >= m0 * 100 + d0) & (key <= m1 * 100 + d1)]
+
+
 def _specs() -> list[tuple[str, str | None]]:
-    specs = [(m, s) for m in METRICS if m != "log_subway_entries" for s in (*SERVICES, None)]
+    specs = [(m, s) for m in METRICS if m != "log_subway_entries" for s in (*DID_SERVICES, None)]
     return [*specs, ("log_subway_entries", None)]
 
 
@@ -199,9 +220,10 @@ def fee_check(panel: pd.DataFrame) -> pd.DataFrame:
 
 
 def write_results(conn, results: list[DidResult]) -> int:
-    """Upsert `results` into ``congestion_did``. The caller commits."""
+    """Replace the rows of ``congestion_did`` with `results`. The caller commits."""
     from cityflow.db.writer import upsert_rows
 
+    conn.execute(f"DELETE FROM {TABLE}")
     return upsert_rows(conn, TABLE, [r.as_row() for r in results], ["metric"])
 
 
@@ -225,12 +247,18 @@ def run(conn, placebo_start: str = PLACEBO_START, min_daily: float = MIN_DAILY, 
     print("CBD fee check (pickups):")
     print(fee_check(panel).to_string(index=False))
 
-    results = run_all(panel, placebo_start, min_daily)
-    if results:
-        table = pd.DataFrame(
-            [{**r.as_row(), "n_obs": r.n_obs, "n_zones": r.n_zones} for r in results]
-        )
-        print(table.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    def show(title: str, res: list[DidResult]) -> None:
+        if res:
+            table = pd.DataFrame(
+                [{**r.as_row(), "n_obs": r.n_obs, "n_zones": r.n_zones} for r in res]
+            )
+            print(title)
+            print(table.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+
+    results = run_all(same_season(panel), placebo_start, min_daily)
+    show("Same season (Jan 5 - Jun 30, 2025 vs 2024), written to the table:", results)
+    full = [estimate(panel, m, s, min_daily) for m, s in _specs()]
+    show("Robustness, full range 2024-01 .. 2025-06 (not written):", full)
     if write:
         stats.records_out = write_results(conn, results)
         write_run(conn, stats.finish())
