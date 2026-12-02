@@ -288,15 +288,13 @@ def test_stream_kafka_to_postgres(tmp_path):
     import psycopg
     import pyarrow as pa
     import pyarrow.parquet as pq
-    from kafka import KafkaProducer
 
-    from cityflow.config import TRIPS_TOPIC, get_settings
-    from cityflow.streaming.replay import run_replay
-    from cityflow.streaming.zone_demand_stream import main
+    from cityflow.config import get_settings
 
     settings = get_settings()
-    # Synthetic green trips in a year no real data uses, so the assertion is unambiguous.
-    start = datetime(2031, 1, 1)
+    # Synthetic green trips on a day no real data uses. Kafka keeps earlier test events, so
+    # every run picks its own day; otherwise a rerun would count old copies too.
+    start = datetime(2031, 1, 1) + timedelta(days=uuid.uuid4().int % 3650)
     n = 1_000
     pickups = [start + timedelta(seconds=9 * i) for i in range(n)]
     table = pa.table(
@@ -309,8 +307,39 @@ def test_stream_kafka_to_postgres(tmp_path):
             "fare_amount": [10.0] * n,
         }
     )
-    path = tmp_path / "green_tripdata_2031-01.parquet"
+    path = tmp_path / f"green_tripdata_{start:%Y-%m}.parquet"
     pq.write_table(table, path)
+
+    day = start.date().isoformat()
+    test_window = f"window_start >= '{day}' AND window_start < '{day}'::date + 1"
+
+    def cleanup(since=None):
+        # Remove the synthetic rows (and this test's run rows) so the dashboard never shows them.
+        with psycopg.connect(settings.postgres_dsn) as conn:
+            # All synthetic days: a fresh checkpoint re-reads earlier runs' events from Kafka.
+            conn.execute("DELETE FROM stream_zone_15min WHERE window_start >= '2031-01-01'")
+            if since is not None:
+                conn.execute(
+                    "DELETE FROM pipeline_runs WHERE job = %s AND started_at >= %s", (JOB, since)
+                )
+
+    cleanup()
+    with psycopg.connect(settings.postgres_dsn) as conn:
+        test_start = conn.execute("SELECT now()").fetchone()[0]
+
+    try:
+        _replay_and_check(path, n, settings, test_window, tmp_path)
+    finally:
+        cleanup(since=test_start)
+
+
+def _replay_and_check(path, n, settings, test_window, tmp_path):
+    import psycopg
+    from kafka import KafkaProducer
+
+    from cityflow.config import TRIPS_TOPIC
+    from cityflow.streaming.replay import run_replay
+    from cityflow.streaming.zone_demand_stream import main
 
     producer = KafkaProducer(bootstrap_servers=settings.kafka_bootstrap)
     try:
@@ -333,8 +362,7 @@ def test_stream_kafka_to_postgres(tmp_path):
 
     with psycopg.connect(settings.postgres_dsn) as conn:
         total = conn.execute(
-            "SELECT coalesce(sum(pickups), 0) FROM stream_zone_15min "
-            "WHERE window_start >= '2031-01-01' AND window_start < '2031-01-02'"
+            f"SELECT coalesce(sum(pickups), 0) FROM stream_zone_15min WHERE {test_window}"
         ).fetchone()[0]
         runs = conn.execute("SELECT count(*) FROM pipeline_runs WHERE job = %s", (JOB,)).fetchone()[
             0
