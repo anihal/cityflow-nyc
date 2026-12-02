@@ -150,24 +150,37 @@ def raw_path(settings: Settings, service: str, year: int, month: int) -> str:
 def clean_month(
     spark: SparkSession, service: str, year: int, month: int, settings: Settings
 ) -> dict:
-    """Clean one service-month, write it to the clean layer, and return row counts."""
+    """Clean one service-month, write it to the clean layer, and return row counts.
+
+    Also writes one ``pipeline_runs`` row (job ``clean_trips``) to ``_runs`` in the lake,
+    with status ``failed`` when the job raises.
+    """
+    from cityflow.runs import RunStats, write_run
+
+    stats = RunStats(job="clean_trips")
     spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
-    raw = spark.read.parquet(raw_path(settings, service, year, month))
-    clean = apply_rules(normalize(raw, service), year, month).cache()
     try:
-        records_in = raw.count()
-        records_out = clean.count()
-        (
-            clean.write.mode("overwrite")
-            .partitionBy("service", "year", "month")
-            .parquet(settings.lake("clean", "trips"))
-        )
-    finally:
-        clean.unpersist()
+        raw = spark.read.parquet(raw_path(settings, service, year, month))
+        clean = apply_rules(normalize(raw, service), year, month).cache()
+        try:
+            stats.records_in = raw.count()
+            stats.records_out = clean.count()
+            stats.records_dropped = stats.records_in - stats.records_out
+            (
+                clean.write.mode("overwrite")
+                .partitionBy("service", "year", "month")
+                .parquet(settings.lake("clean", "trips"))
+            )
+        finally:
+            clean.unpersist()
+    except Exception:
+        write_run(spark, settings.lake("_runs"), stats.finish("failed"))
+        raise
+    write_run(spark, settings.lake("_runs"), stats.finish())
     return {
-        "records_in": records_in,
-        "records_out": records_out,
-        "records_dropped": records_in - records_out,
+        "records_in": stats.records_in,
+        "records_out": stats.records_out,
+        "records_dropped": stats.records_dropped,
     }
 
 

@@ -2,7 +2,8 @@
 # Copy a lake folder from HDFS on the Dataproc master to data/<subpath> on this machine.
 # Usage: scripts/dataproc/pull.sh <subpath>
 # Example: scripts/dataproc/pull.sh agg/zone_hour
-# <subpath> must be under agg/, ref/ or _runs. The local copy replaces data/<subpath>.
+# <subpath> must be under agg/, ref/ or _runs. The local copy replaces data/<subpath>,
+# except _runs: run folders are added, so run rows written on this machine stay.
 # Set CITYFLOW_DATA_DIR to use another local data dir.
 set -euo pipefail
 
@@ -52,6 +53,12 @@ tar -xzf "${tmp}/${archive}" -C "${tmp}"
 
 dest="${data_dir}/${subpath}"
 mkdir -p "$(dirname "${dest}")"
-rm -rf "${dest}"
-mv "${tmp}/${name}" "${dest}"
+if [[ "${subpath}" == _runs* ]]; then
+  # Run ids are unique, so merging never mixes two runs.
+  mkdir -p "${dest}"
+  cp -R "${tmp}/${name}/." "${dest}/"
+else
+  rm -rf "${dest}"
+  mv "${tmp}/${name}" "${dest}"
+fi
 echo "pulled ${lake}/${subpath} -> ${dest} ($(du -sh "${dest}" | cut -f1))"
