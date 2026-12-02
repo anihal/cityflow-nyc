@@ -10,7 +10,7 @@ dependencies = [
     "pandas>=2.2",
     "requests>=2.32",
     "psycopg[binary]>=3.2",
-    "kafka-python-ng>=2.2",
+    "kafka-python>=2.2",
     "python-dotenv>=1.0",
 ]
 

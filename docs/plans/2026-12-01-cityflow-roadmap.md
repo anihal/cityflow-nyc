@@ -164,7 +164,7 @@ Tasks 1.1–1.5 are independent and run in parallel. Each one runs on its own br
 
 - [ ] **Step 1:** Write failing tests: `test_trip_to_event_yellow`, `test_trip_to_event_fhvhv` (uses `PULocationID`, `base_passenger_fare`), `test_trip_to_event_drops_zone_264`, `test_schedule_speedup` (pickups 0s, 60s, 120s at speedup 60 → `[0.0, 1.0, 1.0]`), `test_schedule_sorts_input`, `test_run_replay_sends_all` (tiny Parquet in `tmp_path`, fake producer records calls, `speedup=float("inf")` means no waiting).
 - [ ] **Step 2:** Run `pytest tests/streaming -v` — expect FAIL.
-- [ ] **Step 3:** Implement. Use `kafka-python-ng` `KafkaProducer` only in the CLI path so tests use the fake.
+- [ ] **Step 3:** Implement. Use `kafka-python` `KafkaProducer` only in the CLI path so tests use the fake.
 - [ ] **Step 4:** Run `pytest tests/streaming -v` — expect PASS.
 - [ ] **Step 5:** Commit: `feat: kafka trip replay producer`.
 

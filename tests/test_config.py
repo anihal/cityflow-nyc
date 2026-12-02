@@ -9,7 +9,7 @@ def test_defaults(monkeypatch):
     s = get_settings()
     assert s.data_dir == Path("data")
     assert s.raw_dir == Path("data/raw")
-    assert s.kafka_bootstrap == "localhost:9092"
+    assert s.kafka_bootstrap == "127.0.0.1:9092"
 
 
 def test_env_override(monkeypatch):

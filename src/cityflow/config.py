@@ -51,5 +51,5 @@ def get_settings() -> Settings:
         postgres_dsn=os.environ.get(
             "CITYFLOW_POSTGRES_DSN", "postgresql://cityflow:cityflow@localhost:5432/cityflow"
         ),
-        kafka_bootstrap=os.environ.get("CITYFLOW_KAFKA_BOOTSTRAP", "localhost:9092"),
+        kafka_bootstrap=os.environ.get("CITYFLOW_KAFKA_BOOTSTRAP", "127.0.0.1:9092"),
     )
